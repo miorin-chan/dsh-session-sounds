@@ -2,6 +2,8 @@ node_modules/
 .pnpm-store/
 *.tgz
 /index.js
+/client.js
+/lib/
 
 # Compiled tooling
 /scripts/build.mjs

@@ -1,0 +1,45 @@
+import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
+import { SCENES, soundId } from '../lib/sounds.js'
+import { SoundError } from './audio.js'
+import type { Settings } from './settings.js'
+
+// Only the file picker can grant access to a new clip. The tool can reuse its
+// identifier, but neither reads arbitrary paths nor receives the original name.
+export function soundTool(settings: Settings): ToolDefinition {
+  return {
+    name: 'session_sounds', host: 'independent',
+    description: 'List, preview, or set macOS desktop alerts for this profile. Import new clips in Session sounds.',
+    parameters: {
+      type: 'object', additionalProperties: false, required: ['action'],
+      properties: {
+        action: { type: 'string', enum: ['list', 'preview', 'set'] },
+        scene: { type: 'string', enum: [...SCENES], description: 'Required for preview and set.' },
+        sound: { type: 'string', description: 'For set, use a system name or clip ID from list, mute, or default.' },
+      },
+    },
+    output: {
+      schema: {
+        type: 'object', additionalProperties: false, required: ['ok'],
+        properties: {
+          ok: { type: 'boolean' }, error: { type: 'string' },
+          systems: { type: 'array', items: { type: 'string' } },
+          selected: {
+            type: 'object', additionalProperties: false, required: [...SCENES],
+            properties: Object.fromEntries(SCENES.map(scene => [scene, { type: 'string' as const }])),
+          },
+          missing: { type: 'array', items: { type: 'string' } },
+        },
+      },
+      render: (_, value) => [{ type: 'text', text: JSON.stringify(value) }],
+    },
+    async execute(input, exec) {
+      try {
+        const { selected, systems, missing } = await settings.execute(input, exec.signal)
+        return { ok: true, systems, missing, selected: Object.fromEntries(SCENES.map(s => [s, soundId(selected[s])])) }
+      } catch (error) {
+        exec.signal.throwIfAborted()
+        return { ok: false, error: error instanceof SoundError ? error.code : 'saveFailed' }
+      }
+    },
+  }
+}

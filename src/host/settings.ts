@@ -1,34 +1,39 @@
-import { existsSync } from 'node:fs'
 import {
-  DEFAULTS, MAX_BYTES, SCENES, SYSTEM_SOUNDS, clips, isScene, soundId,
+  MAX_BYTES, SCENES, clips, isScene, soundId,
   type Scene, type Sound, type SoundSettings,
 } from '../lib/sounds.js'
 import { SoundError, forgetClip, importClip, soundPath } from './audio.js'
+import type { DesktopAudio } from './system.js'
 
 interface Options {
   directory: string
+  audio: DesktopAudio
   read(scene: Scene): Sound
-  save(scene: Scene, sound: Sound): Promise<void>
+  pathFor(scene: Scene): string | undefined
+  save(scene: Scene, sound: Sound | undefined): Promise<void>
   play(path: string, signal: AbortSignal): Promise<boolean>
 }
 
-export function createSettings({ directory, read, save, play }: Options) {
-  const systems = SYSTEM_SOUNDS.filter(sound => existsSync(soundPath(directory, sound)!))
+export function createSettings({ directory, audio, read, pathFor, save, play }: Options) {
+  const wavOnly = audio.platform !== 'darwin'
   const assigned = () => ({
     completed: read('completed'), question: read('question'), review: read('review'), approval: read('approval'),
   })
   function available(sound: Sound): boolean {
-    return typeof sound === 'object' ? !!soundPath(directory, sound) : sound === 'mute' || systems.includes(sound)
+    return sound === 'mute' || !!soundPath(directory, audio, sound)
   }
   function snapshot(): SoundSettings {
     const selected = assigned()
-    return { selected, systems, missing: SCENES.filter(scene => !available(selected[scene])) }
+    const fallback = SCENES.filter(scene => selected[scene] !== audio.resolve(scene, selected[scene]))
+    const { systems, defaults } = audio
+    for (const scene of fallback) selected[scene] = defaults[scene]
+    return { selected, systems, defaults, wavOnly, fallback, missing: SCENES.filter(scene => !available(selected[scene])) }
   }
 
   // Keep the previous clip live until persistence succeeds. An import that loses a
   // race with disposal or fails to save must not strand its new file either.
   let saving = false
-  async function change(scene: Scene, select: () => Sound | Promise<Sound>, signal: AbortSignal) {
+  async function change(scene: Scene, select: () => Sound | undefined | Promise<Sound>, signal: AbortSignal) {
     if (saving) throw new SoundError('saveFailed')
     saving = true
     const previous = read(scene)
@@ -50,19 +55,23 @@ export function createSettings({ directory, read, save, play }: Options) {
   async function execute(input: unknown, signal: AbortSignal): Promise<SoundSettings> {
     signal.throwIfAborted()
     if (typeof input !== 'object' || input === null || !('action' in input)) throw new SoundError('saveFailed')
-    if (input.action === 'list') return snapshot()
+    if (input.action === 'list') {
+      audio.refresh()
+      return snapshot()
+    }
     if (!('scene' in input) || !isScene(input.scene)) throw new SoundError('saveFailed')
     const scene = input.scene
     if (input.action === 'preview') {
-      const path = soundPath(directory, read(scene))
+      const path = pathFor(scene)
       if (!path) throw new SoundError('missing')
       if (!await play(path, signal)) throw new SoundError('playFailed')
       return snapshot()
     }
     if (input.action === 'set' && 'sound' in input) {
-      const id = input.sound === 'default' ? DEFAULTS[scene] : input.sound
-      const options: Sound[] = ['mute', ...systems, ...clips(assigned())]
-      const choice = options.find(sound => soundId(sound) === id)
+      if (input.sound === 'default') return change(scene, () => undefined, signal)
+      audio.refresh()
+      const options: Sound[] = ['mute', ...audio.systems, ...clips(assigned())]
+      const choice = options.find(sound => soundId(sound) === input.sound)
       if (choice === undefined || !available(choice)) throw new SoundError('missing')
       return change(scene, () => choice, signal)
     }
@@ -70,7 +79,7 @@ export function createSettings({ directory, read, save, play }: Options) {
   }
 
   function upload(scene: Scene, name: string, bytes: Buffer, signal: AbortSignal) {
-    return change(scene, () => importClip(directory, name, bytes, signal), signal)
+    return change(scene, () => importClip(directory, name, bytes, signal, wavOnly), signal)
   }
   return { execute, upload }
 }
@@ -101,7 +110,10 @@ export async function respond(request: Request, settings: Settings | undefined, 
   const headers = { 'Cache-Control': 'no-store' }
   const signal = AbortSignal.any([request.signal, lifetime])
   try {
-    if (!settings) throw new SoundError('unsupported')
+    if (!settings) {
+      const desktop = process.versions.electron && ['win32', 'linux'].includes(process.platform)
+      throw new SoundError(desktop ? 'noPlayer' : 'unsupported')
+    }
     const type = request.headers.get('content-type')?.split(';')[0]
     if (request.method === 'POST' && type === 'application/octet-stream') {
       const scene = request.headers.get('x-sound-scene')

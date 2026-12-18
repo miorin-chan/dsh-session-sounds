@@ -2,7 +2,7 @@
   "name": "@miorin/dsh-session-sounds",
   "version": "0.1.4",
   "license": "MIT",
-  "description": "Choose a macOS sound, a local audio clip, or silence for completed replies, questions, plan reviews, and approvals.",
+  "description": "Choose a system sound, a local audio clip, or silence for completed replies, questions, plan reviews, and approvals.",
   "type": "module",
   "keywords": [
     "deepseek-harness",
@@ -10,7 +10,9 @@
     "dsh-plugin",
     "audio",
     "notifications",
-    "macos"
+    "macos",
+    "windows",
+    "linux"
   ],
   "exports": {
     ".": "./index.js",

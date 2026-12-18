@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Session sounds",
-    "description": "Choose or import sounds for completed replies, questions, plan reviews, and approval requests in the macOS desktop app.",
+    "description": "Choose system sounds or import your own for completed replies, questions, plan reviews, and approval requests in the desktop app.",
     "detail": "docs/DETAIL.md"
   }
 }

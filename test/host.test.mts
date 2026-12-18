@@ -1,13 +1,19 @@
 import assert from 'node:assert/strict'
 import childProcess from 'node:child_process'
-import { mkdtempSync, readFileSync, readdirSync, rmSync, unlinkSync, symlinkSync } from 'node:fs'
+import fs, { mkdtempSync, readFileSync, readdirSync, rmSync, unlinkSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, posix, win32 } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
-import { apply, Config } from '../index.js'
-import { DEFAULTS, ENDPOINT, MAX_BYTES, SCENES } from '../lib/sounds.js'
+import { ENDPOINT, MAX_BYTES, SCENES } from '../lib/sounds.js'
+
+const DEFAULTS = { completed: 'Blow', question: 'Submarine', review: 'Submarine', approval: 'Bottle' }
+const windows = 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe'
+const media = 'C:\\Windows\\Media'
+const stereo = '/usr/share/sounds/freedesktop/stereo'
+const mac = { skip: process.platform !== 'darwin' }
+let activation = 0
 
 const root = { header: {} }
 const child = { header: { origin: 'subagent' } }
@@ -15,7 +21,42 @@ const rootTurn = { type: 'turn/end', data: { reason: { kind: 'completed' } } }
 const questions = 'user-questions/request'
 const approval = 'approval/request'
 
-function activate(t, { platform = 'darwin', electron = '44.7.0', overrides = {}, rejectSave = false } = {}) {
+// Only redirect the system directories. Exercise the actual signature checks
+// on tiny fixtures and keep the profile's file operations on the real filesystem.
+function systemFixtures(t, platform, player, files) {
+  const folder = mkdtempSync(join(tmpdir(), 'dsh-sound-fixtures-'))
+  t.after(() => rmSync(folder, { recursive: true, force: true }))
+  const paths = platform === 'win32' ? win32 : posix
+  const mapped = new Map()
+  for (const [directory, names] of Object.entries(files)) {
+    for (const name of names) {
+      if (name.endsWith('/')) continue
+      const header = name === 'corrupt.wav' ? 'not an audio file' : name.endsWith('.aiff') ? 'FORM0000AIFF' :
+        /\.og[ag]$/.test(name) ? 'OggS' : 'RIFF0000WAVE'
+      const path = join(folder, String(mapped.size))
+      fs.writeFileSync(path, name === 'empty.wav' ? '' : header + '000000000000')
+      mapped.set(paths.join(directory, name), path)
+    }
+  }
+  t.mock.method(fs, 'accessSync', path => { if (path !== player) throw Error('not installed') })
+  t.mock.method(fs, 'readdirSync', path => (files[path] ?? []).map(name => ({
+    name: name.replace(/\/$/, ''), isFile: () => !name.endsWith('/'), isDirectory: () => name.endsWith('/'), isSymbolicLink: () => false,
+  })))
+  for (const method of ['statSync', 'openSync']) {
+    const original = fs[method]
+    t.mock.method(fs, method, (path, ...args) => {
+      if (mapped.has(path) && paths.basename(path) === 'unreadable.wav') throw Error('read denied')
+      return original(mapped.get(path) ?? path, ...args)
+    })
+  }
+  return mapped
+}
+
+async function activate(t, { platform = 'darwin', electron = '44.7.0', overrides = {}, rejectSave = false,
+  player = '/usr/bin/afplay', files = platform === 'darwin' && mac.skip ? {
+    '/System/Library/Sounds': ['Blow.aiff', 'Submarine.aiff', 'Bottle.aiff', 'Basso.aiff', 'Tink.aiff', 'Pop.aiff'],
+  } : undefined,
+} = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'dsh-sounds-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const originals = [
@@ -24,29 +65,37 @@ function activate(t, { platform = 'darwin', electron = '44.7.0', overrides = {},
   ]
   Object.defineProperty(process, 'platform', { value: platform })
   Object.defineProperty(process.versions, 'electron', { value: electron || undefined, configurable: true })
+  const systemRoot = process.env.SystemRoot
+  if (platform === 'win32') process.env.SystemRoot = 'C:\\Windows'
   t.after(() => {
+    if (systemRoot === undefined) delete process.env.SystemRoot
+    else process.env.SystemRoot = systemRoot
     for (const [object, key, descriptor] of originals) {
       if (descriptor) Object.defineProperty(object, key, descriptor)
       else delete object[key]
     }
   })
+  const fixtures = files && systemFixtures(t, platform, player, files)
+  const { apply, Config } = await import(`../index.js?activation=${++activation}`)
   const played = []
   const nativeExec = childProcess.execFile
   t.mock.method(childProcess, 'execFile', (file, args, options, done) => {
-    if (file !== '/usr/bin/afplay') {
+    if (file !== player) {
       assert.ok(['/usr/bin/afinfo', '/usr/bin/afconvert'].includes(file))
       return nativeExec(file, args, options, done)
     }
     assert.equal(options.timeout, 6000)
-    assert.equal(args.length, 1)
-    const player = { sound: args[0], done, kill: t.mock.fn(), signal: options.signal }
-    played.push(player)
-    return player
+    if (platform !== 'win32') assert.equal(args.length, 1)
+    const sound = platform === 'win32' ? options.env.DSH_SESSION_SOUND : args[0]
+    const processHandle = { sound, file, args, done, kill: t.mock.fn(), signal: options.signal, hidden: options.windowsHide }
+    played.push(processHandle)
+    return processHandle
   })
   const listeners = new Map()
   const cleanups = []
   const saved = { ...overrides }
-  const fields = Object.fromEntries(SCENES.map(scene => [scene, { get: () => saved[scene] ?? DEFAULTS[scene] }]))
+  const defaults = Config({})
+  const fields = Object.fromEntries(SCENES.map(scene => [scene, { get: () => saved[scene] ?? defaults[scene].get() }]))
   let route, tool
   const ctx = {
     profileContext: { dir },
@@ -57,6 +106,12 @@ function activate(t, { platform = 'darwin', electron = '44.7.0', overrides = {},
         if (rejectSave) throw Error('read-only')
         Config({ ...saved, ...patch })
         Object.assign(saved, patch)
+      },
+      async mutate(ns, ops) {
+        assert.equal(ns, 'dsh-session-sounds')
+        assert.deepEqual(ops, [{ op: 'unset', path: [ops[0].path[0]] }])
+        if (rejectSave) throw Error('read-only')
+        delete saved[ops[0].path[0]]
       },
     },
     connection: { fetch: { register(spec) { route = spec; return () => {} } } },
@@ -79,22 +134,27 @@ function activate(t, { platform = 'darwin', electron = '44.7.0', overrides = {},
     headers: { 'content-type': 'application/octet-stream', 'x-sound-scene': scene, 'x-sound-name': encodeURIComponent(name) },
   })
   const run = (input, signal = new AbortController().signal) => tool.execute(input, { signal })
-  return { listeners, played, request, command, upload, run, saved, dir, tool, dispose: () => cleanups.forEach(cleanup => cleanup()) }
+  return { Config, fixtures, listeners, played, request, command, upload, run, saved, dir, tool, dispose: () => cleanups.forEach(cleanup => cleanup()) }
 }
 
-test('only activates on macOS Electron', async t => {
-  const { listeners, request, tool } = activate(t, { platform: 'win32' })
+test('unknown desktop systems have no audio hooks or tool', async t => {
+  const { listeners, request, tool } = await activate(t, { platform: 'freebsd' })
   assert.equal(listeners.size, 0)
   assert.equal(tool, undefined)
   assert.deepEqual(await (await request()).json(), { error: 'unsupported' })
 })
 
-test('ordinary macOS Node stays silent', t => {
-  assert.equal(activate(t, { electron: '' }).listeners.size, 0)
-})
+for (const platform of ['darwin', 'linux', 'win32']) {
+  test(`ordinary ${platform} Node stays silent`, async t => {
+    const { listeners, request, tool } = await activate(t, { platform, electron: '' })
+    assert.equal(listeners.size, 0)
+    assert.equal(tool, undefined)
+    assert.deepEqual(await (await request()).json(), { error: 'unsupported' })
+  })
+}
 
-test('plays Glass on top-level completion and coalesces concurrent playback', t => {
-  const { listeners, played } = activate(t)
+test('plays Blow on top-level completion and coalesces concurrent playback', async t => {
+  const { listeners, played } = await activate(t)
   const emit = listeners.get('session/event')
   emit(child, rootTurn)
   emit(root, { type: 'assistant/message' })
@@ -104,24 +164,24 @@ test('plays Glass on top-level completion and coalesces concurrent playback', t 
   assert.equal(played.length, 0)
   emit(root, rootTurn)
   emit(root, rootTurn)
-  assert.deepEqual(played.map(player => player.sound), ['/System/Library/Sounds/Glass.aiff'])
+  assert.deepEqual(played.map(player => player.sound), ['/System/Library/Sounds/Blow.aiff'])
   played[0].done(null)
   emit(root, rootTurn)
   assert.equal(played.length, 2)
 })
 
-test('plays Ping for pending questions and approvals and forwards their results', async t => {
+test('plays Submarine for questions and reviews, Bottle for approvals, and forwards results', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
-  const { listeners, played } = activate(t)
-  for (const event of [questions, approval]) {
+  const { listeners, played } = await activate(t)
+  for (const [event, kind, name] of [[questions, undefined, 'Submarine'], [questions, 'plan-review', 'Submarine'], [approval, undefined, 'Bottle']]) {
     const response = Promise.withResolvers()
-    const result = listeners.get(event)({ questions: [{}] }, () => response.promise)
+    const result = listeners.get(event)({ questions: [{ intent: { kind } }] }, () => response.promise)
     const previousCount = played.length
     t.mock.timers.tick(249)
     assert.equal(played.length, previousCount)
     t.mock.timers.tick(1)
     assert.equal(played.length, previousCount + 1)
-    assert.equal(played.at(-1).sound, '/System/Library/Sounds/Ping.aiff')
+    assert.equal(played.at(-1).sound, `/System/Library/Sounds/${name}.aiff`)
     played.at(-1).done(null)
     const reply = { result: event }
     response.resolve(reply)
@@ -131,7 +191,7 @@ test('plays Ping for pending questions and approvals and forwards their results'
 
 test('quickly settled and aborted requests stay silent, and unload cancels pending audio', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
-  const { listeners, played, dispose } = activate(t)
+  const { listeners, played, dispose } = await activate(t)
   const ask = listeners.get(questions)
   const request = { questions: [{}] }
   assert.equal(await ask(request, async () => 'settled'), 'settled')
@@ -154,21 +214,23 @@ test('quickly settled and aborted requests stay silent, and unload cancels pendi
   assert.deepEqual(await Promise.all([pending, cancelled]), ['finished', 'finished'])
 })
 
-test('volatile defaults, system sounds, mute and local IDs reject arbitrary paths and invalid names', () => {
+test('volatile defaults, system sounds, mute and local IDs reject arbitrary paths and invalid names', async t => {
+  const { Config } = await activate(t)
   const config = Config({})
   for (const scene of SCENES) assert.equal(config[scene].get(), DEFAULTS[scene])
   const clip = { id: 'a'.repeat(64), name: '回声.MP3' }
   assert.deepEqual(Config({ review: clip }).review.get(), clip)
   assert.equal(Config({ completed: 'Tink' }).completed.get(), 'Tink')
   assert.equal(Config({ approval: 'mute' }).approval.get(), 'mute')
-  for (const bad of ['/tmp/alert.wav', 'Other', { ...clip, name: '../alert.wav' }, { ...clip, id: '../f' }]) {
+  assert.equal(Config({ review: 'Windows Ding' }).review.get(), 'Windows Ding')
+  for (const bad of ['/tmp/alert.wav', 'C:\\test.wav', '..', 'default', '', clip.id, { ...clip, name: '../alert.wav' }, { ...clip, id: '../f' }]) {
     assert.throws(() => Config({ review: bad }), /\$\.review/)
   }
 })
 
 test('chooses by intent, merges the two approval channels, and leaves muted scenes silent', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
-  const { listeners, played } = activate(t, { overrides: {
+  const { listeners, played } = await activate(t, { overrides: {
     completed: 'Tink', question: 'mute', review: 'Bottle', approval: 'Basso',
   } })
   const ready = Promise.withResolvers()
@@ -188,17 +250,19 @@ test('chooses by intent, merges the two approval channels, and leaves muted scen
 })
 
 test('route and tool share live preferences and reject arbitrary files or scenes', async t => {
-  const { run, command, request, listeners, played, saved, tool } = activate(t)
+  const { run, command, request, listeners, played, saved, tool } = await activate(t)
   assert.equal(tool.name, 'session_sounds')
   const state = await (await request()).json()
   assert.deepEqual(state.selected, DEFAULTS)
+  assert.deepEqual(state.defaults, DEFAULTS)
+  assert.equal(state.wavOnly, false)
   assert.deepEqual((await run({ action: 'list' })).selected, DEFAULTS)
   const mute = { action: 'set', scene: 'completed', sound: 'mute' }
   assert.equal((await command(mute)).ok, true)
   listeners.get('session/event')(root, rootTurn)
   assert.equal(played.length, 0)
   assert.equal((await run({ action: 'list' })).selected.completed, 'mute')
-  for (const bad of [{ ...mute, scene: '__proto__' }, { ...mute, sound: '/tmp/ding.wav' }, { action: 'import' }]) {
+  for (const bad of [{ ...mute, scene: '__proto__' }, { ...mute, sound: '/tmp/ding.wav' }, { ...mute, sound: 'Other' }, { action: 'import' }]) {
     const result = await run(bad)
     assert.equal(result.ok, false)
     const response = await command(bad)
@@ -209,9 +273,8 @@ test('route and tool share live preferences and reject arbitrary files or scenes
   assert.equal(played.length, 0)
 })
 
-const mac = { skip: process.platform !== 'darwin' }
-test('preview and notifications use the same system sound and a reset only changes its own scene', mac, async t => {
-  const { run, command, request, listeners, played } = activate(t, { overrides: { review: 'mute' } })
+test('preview and notifications use the same system sound and a reset only changes its own scene', async t => {
+  const { run, command, request, listeners, played, saved } = await activate(t, { overrides: { review: 'mute' } })
   const set = { action: 'set', scene: 'completed', sound: 'Tink' }
   assert.equal((await run(set)).selected.completed, 'Tink')
   assert.equal((await (await request()).json()).selected.completed, 'Tink')
@@ -223,10 +286,168 @@ test('preview and notifications use the same system sound and a reset only chang
   assert.equal(played[1].sound, played[0].sound)
   const reset = await command({ ...set, sound: 'default' })
   assert.deepEqual((await reset.json()).selected, { ...DEFAULTS, review: 'mute' })
+  assert.deepEqual(saved, { review: 'mute' })
 })
 
+test('restore clears an explicit choice equal to the new default, preserving the other scenes', async t => {
+  const { saved, run } = await activate(t, { overrides: DEFAULTS })
+  const result = await run({ action: 'set', scene: 'question', sound: 'default' })
+  assert.deepEqual(result.selected, DEFAULTS)
+  assert.deepEqual(saved, { completed: 'Blow', review: 'Submarine', approval: 'Bottle' })
+})
+
+test('Windows offers local WAV names, resolves foreign choices without saving, and uses a fixed PowerShell command', async t => {
+  const unusual = "An alert's $tone (2)"
+  const overrides = { completed: 'Blow', question: 'Submarine', review: 'mute', approval: 'Bottle' }
+  const { run, saved, request, command, played, listeners, Config } = await activate(t, {
+    platform: 'win32', player: windows, overrides,
+    files: { [media]: [
+      'Windows Notify.wav', 'Windows User Account Control.wav', 'Windows Ding.WAV', `${unusual}.wav`,
+      'Blow.aiff', 'ignored.mp3', 'mute.wav', 'default.wav', 'subdir.wav/', 'a'.repeat(64) + '.wav',
+    ] },
+  })
+  const state = await (await request()).json()
+  assert.deepEqual(state.systems, [unusual, 'Windows Ding', 'Windows Notify', 'Windows User Account Control'])
+  assert.deepEqual(state.defaults, {
+    completed: 'Windows Notify', question: 'Windows Ding', review: 'Windows Ding', approval: 'Windows User Account Control',
+  })
+  assert.deepEqual(state.selected, { ...state.defaults, review: 'mute' })
+  assert.deepEqual(state.fallback, ['completed', 'question', 'approval'])
+  assert.equal(state.wavOnly, true)
+  assert.deepEqual(saved, overrides)
+  const config = Config(overrides)
+  assert.equal(config.completed.get(), 'Blow')
+  const list = await run({ action: 'list' })
+  assert.deepEqual(list.defaults, state.defaults)
+  assert.deepEqual(list.selected, state.selected)
+  assert.deepEqual(list.systems, state.systems)
+  assert.doesNotMatch(JSON.stringify(list), /Blow|Submarine|Bottle|\\\\Media/)
+  listeners.get('session/event')(root, rootTurn)
+  assert.equal(played[0].sound, `${media}\\Windows Notify.wav`)
+  played[0].done(null)
+  for (const sound of ['Blow', 'missing', '../file', `${media}\\Windows Ding.WAV`]) {
+    assert.deepEqual(await run({ action: 'set', scene: 'completed', sound }), { ok: false, error: 'missing' })
+  }
+  assert.deepEqual(saved, overrides)
+  const set = { action: 'set', scene: 'completed', sound: unusual }
+  assert.equal((await command(set)).ok, true)
+  const preview = run({ action: 'preview', scene: 'completed' })
+  assert.equal(played[1].sound, `${media}\\${unusual}.wav`)
+  assert.equal(played[1].file, windows)
+  assert.equal(played[1].hidden, true)
+  assert.deepEqual(played[1].args, played[0].args)
+  assert.match(played[1].args.at(-1), /SoundPlayer.*\$env:DSH_SESSION_SOUND.*PlaySync/)
+  assert.ok(!played[1].args.join(' ').includes(unusual))
+  played[1].done(null)
+  assert.equal((await preview).ok, true)
+  listeners.get('session/event')(root, rootTurn)
+  assert.equal(played[2].sound, played[1].sound)
+  const reset = await run({ ...set, sound: 'default' })
+  assert.deepEqual(reset.selected, state.selected)
+  assert.deepEqual(reset.fallback, ['question', 'approval'])
+  assert.deepEqual(saved, { question: 'Submarine', review: 'mute', approval: 'Bottle' })
+})
+
+test('unreadable, damaged and removed sounds cannot be selected, even after startup', async t => {
+  const { fixtures, run, listeners, played, saved } = await activate(t, {
+    platform: 'win32', player: windows, overrides: { completed: 'Windows Notify' },
+    files: { [media]: ['Windows Notify.wav', 'ding.wav', 'corrupt.wav', 'empty.wav', 'unreadable.wav'] },
+  })
+  assert.deepEqual((await run({ action: 'list' })).systems, ['Windows Notify', 'ding'])
+  unlinkSync(fixtures.get(`${media}\\Windows Notify.wav`))
+  listeners.get('session/event')(root, rootTurn)
+  assert.equal(played[0].sound, `${media}\\ding.wav`)
+  const state = await run({ action: 'list' })
+  assert.deepEqual(state.systems, ['ding'])
+  assert.equal(state.defaults.completed, 'ding')
+  assert.equal(state.selected.completed, 'ding')
+  const set = { action: 'set', scene: 'question', sound: 'Windows Notify' }
+  assert.deepEqual(await run(set), { ok: false, error: 'missing' })
+  assert.deepEqual(saved, { completed: 'Windows Notify' })
+  unlinkSync(fixtures.get(`${media}\\ding.wav`))
+  assert.deepEqual((await run({ action: 'list' })).systems, [])
+  listeners.get('session/event')(root, rootTurn)
+  assert.equal(played.length, 1)
+})
+
+for (const player of ['/usr/bin/pw-play', '/usr/bin/paplay', '/usr/bin/aplay']) {
+  test(`Linux filters installed themes for ${player} and uses the same files for preview and alerts`, async t => {
+    const wavOnly = player.endsWith('/aplay')
+    const { run, request, played, listeners, saved } = await activate(t, {
+      platform: 'linux', player, overrides: { completed: 'Windows Notify', review: 'mute' },
+      files: {
+        '/usr/share/sounds': ['example/', 'freedesktop/', 'not-a-sound'],
+        [stereo]: ['complete.oga', 'message.ogg', 'dialog-question.oga', 'bell.wav', 'Submarine.aiff'],
+        '/usr/share/sounds/example/stereo': ['alert.wav', 'bell.wav', 'skip.mp3'],
+      },
+    })
+    const state = await (await request()).json()
+    assert.deepEqual(state.systems, wavOnly ? ['alert', 'bell'] : ['alert', 'bell', 'complete', 'dialog-question', 'message'])
+    assert.deepEqual(state.defaults, wavOnly
+      ? { completed: 'bell', question: 'bell', review: 'bell', approval: 'bell' }
+      : { completed: 'complete', question: 'message', review: 'message', approval: 'dialog-question' })
+    assert.deepEqual(state.fallback, ['completed'])
+    assert.deepEqual(state.missing, [])
+    assert.equal(state.selected.review, 'mute')
+    assert.deepEqual(saved, { completed: 'Windows Notify', review: 'mute' })
+    listeners.get('session/event')(root, rootTurn)
+    assert.equal(played[0].file, player)
+    assert.equal(played[0].sound, `${stereo}/${wavOnly ? 'bell.wav' : 'complete.oga'}`)
+    played[0].done(null)
+    const set = { action: 'set', scene: 'completed', sound: 'alert' }
+    assert.equal((await run(set)).selected.completed, 'alert')
+    const preview = run({ action: 'preview', scene: 'completed' })
+    assert.equal(played[1].sound, '/usr/share/sounds/example/stereo/alert.wav')
+    played[1].done(null)
+    assert.equal((await preview).ok, true)
+    listeners.get('session/event')(root, rootTurn)
+    assert.equal(played[2].sound, played[1].sound)
+  })
+}
+
+for (const platform of ['linux', 'win32']) {
+  test(`${platform} without a player has no hooks and reports the missing dependency`, async t => {
+    const { listeners, tool, request } = await activate(t, { platform, player: '', files: {} })
+    assert.equal(listeners.size, 0)
+    assert.equal(tool, undefined)
+    assert.deepEqual(await (await request()).json(), { error: 'noPlayer' })
+  })
+
+  test(`${platform} with no system sounds stays muted but supports validated local PCM clips`, async t => {
+    const { request, run, listeners, played, upload, saved, dir } = await activate(t, {
+      platform, player: platform === 'linux' ? '/usr/bin/paplay' : windows, files: {},
+    })
+    const state = await (await request()).json()
+    assert.deepEqual(state.systems, [])
+    assert.deepEqual(state.defaults, { completed: 'mute', question: 'mute', review: 'mute', approval: 'mute' })
+    assert.deepEqual(state.selected, state.defaults)
+    listeners.get('session/event')(root, rootTurn)
+    assert.equal(played.length, 0)
+    const wav = silentWav(44100 * 5)
+    const clip = (await (await upload('completed', 'tone.WAV', wav)).json()).selected.completed
+    assert.match(clip.id, /^[a-f0-9]{64}$/)
+    const path = join(dir, 'dsh-session-sounds', `${clip.id}.wav`)
+    assert.deepEqual(readFileSync(path), wav)
+    const malformed = silentWav(16)
+    malformed.writeUInt32LE(1, 28)
+    for (const [name, bytes, error] of [
+      ['tone.mp3', wav, 'invalidAudio'], ['tone.wav', Buffer.from('RIFF'), 'invalidAudio'],
+      ['damaged.wav', malformed, 'invalidAudio'], ['long.wav', silentWav(44100 * 5 + 1), 'tooLong'],
+    ]) {
+      assert.deepEqual(await (await upload('completed', name, bytes)).json(), { error })
+      assert.deepEqual(saved, { completed: clip })
+    }
+    listeners.get('session/event')(root, rootTurn)
+    assert.equal(played[0].sound, path)
+    played[0].done(null)
+    assert.equal((await run({ action: 'set', scene: 'completed', sound: 'default' })).selected.completed, 'mute')
+    assert.deepEqual(saved, {})
+    assert.deepEqual(readdirSync(join(dir, 'dsh-session-sounds')), [])
+  })
+}
+
 test('rejects invalid scenes, wrong extensions, traversal, empty and oversized uploads before saving', async t => {
-  const { upload, request, saved, dir } = activate(t)
+  const { upload, request, saved, dir } = await activate(t)
   for (const [scene, name, data, code] of [
     ['unknown', 'test.wav', 'x', 'saveFailed'], ['review', '../foo.wav', 'x', 'invalidAudio'],
     ['approval', 'note.txt', 'x', 'invalidAudio'], ['review', 'note.m4a', '', 'invalidAudio'],
@@ -243,7 +464,7 @@ test('rejects invalid scenes, wrong extensions, traversal, empty and oversized u
 
 // Exercise the actual macOS audio decoder without sending sound to an output device.
 test('imports, shares, previews and releases only the last reference to a local copy', mac, async t => {
-  const { upload, run, request, command, played, dir, listeners } = activate(t)
+  const { upload, run, request, command, played, dir, listeners } = await activate(t)
   const original = readFileSync('/System/Library/Sounds/Glass.aiff')
   const result = await (await upload('completed', '声音.aif', original)).json()
   const clip = result.selected.completed
@@ -272,7 +493,7 @@ test('imports, shares, previews and releases only the last reference to a local 
 })
 
 test('invalid, missing and symlinked clips are never played, and a failed replacement preserves the original', mac, async t => {
-  const { upload, request, run, listeners, played, dir, saved } = activate(t)
+  const { upload, request, run, listeners, played, dir, saved } = await activate(t)
   const original = readFileSync('/System/Library/Sounds/Ping.aiff')
   const clip = (await (await upload('completed', 'ping.aiff', original)).json()).selected.completed
   const bad = await upload('completed', 'not.mp3', Buffer.from('not an audio file'))
@@ -288,7 +509,7 @@ test('invalid, missing and symlinked clips are never played, and a failed replac
 })
 
 test('failed persistence removes the staged upload without changing the previous selection', mac, async t => {
-  const { upload, saved, dir } = activate(t, { rejectSave: true, overrides: { approval: 'Pop' } })
+  const { upload, saved, dir } = await activate(t, { rejectSave: true, overrides: { approval: 'Pop' } })
   const result = await upload('approval', 'ping.aiff', readFileSync('/System/Library/Sounds/Ping.aiff'))
   assert.deepEqual(await result.json(), { error: 'saveFailed' })
   assert.deepEqual(saved, { approval: 'Pop' })
@@ -313,7 +534,7 @@ function silentWav(samples: number) {
 }
 
 test('accepts exactly five seconds, rejects one extra sample and container mismatches', mac, async t => {
-  const { upload, saved, dir } = activate(t)
+  const { upload, saved, dir } = await activate(t)
   const wav = silentWav(5 * 44100)
   const valid = await upload('review', 'limit.WAV', wav)
   assert.equal(valid.status, 200)
@@ -331,7 +552,7 @@ test('the panel request code round-trips Unicode filenames, binary audio and JSO
     entryPoints: [fileURLToPath(new URL('../src/client/api.ts', import.meta.url))], write: false, bundle: true, format: 'esm',
   })
   const { requestSettings } = await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].contents).toString('base64')}`)
-  const { request, dir, saved } = activate(t)
+  const { request, dir, saved } = await activate(t)
   const fetch = t.mock.fn((url, init) => {
     assert.equal(url, ENDPOINT)
     assert.equal(init.credentials, 'same-origin')
@@ -352,7 +573,7 @@ test('the panel request code round-trips Unicode filenames, binary audio and JSO
   const result = await requestSettings(upload, signal)
   assert.equal(result.selected.approval.name, file.name)
   assert.deepEqual(saved.approval, result.selected.approval)
-  assert.equal((await requestSettings({ action: 'set', scene: 'approval', sound: 'default' }, signal)).selected.approval, 'Ping')
+  assert.equal((await requestSettings({ action: 'set', scene: 'approval', sound: 'default' }, signal)).selected.approval, 'Bottle')
   assert.deepEqual(readdirSync(join(dir, 'dsh-session-sounds')), [])
   await assert.rejects(requestSettings({ ...upload, file: new File(['bytes'], 'x.txt') }, signal), /invalidAudio/)
   await assert.rejects(requestSettings({ ...upload, file: new File([Buffer.alloc(MAX_BYTES + 1)], 'x.mp3') }, signal), /tooLarge/)
@@ -362,7 +583,7 @@ test('the panel request code round-trips Unicode filenames, binary audio and JSO
 })
 
 test('re-importing the same MP3 shares a single WAV and repairs a missing copy', mac, async t => {
-  const { dir, upload, saved } = activate(t)
+  const { dir, upload, saved } = await activate(t)
   // Twenty silent MPEG-1 Layer III frames at 128 kb/s, 44.1 kHz.
   const silence = Buffer.alloc(417 * 20)
   for (let offset = 0; offset < silence.length; offset += 417) silence.writeUInt32BE(0xfffb9000, offset)
@@ -379,7 +600,7 @@ test('re-importing the same MP3 shares a single WAV and repairs a missing copy',
 })
 
 test('cancelling a preview reaches the native player and allows another preview', async t => {
-  const { played, run } = activate(t)
+  const { played, run } = await activate(t)
   const controller = new AbortController()
   const op = { action: 'preview', scene: 'review' }
   const result = run(op, controller.signal)

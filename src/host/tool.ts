@@ -3,12 +3,17 @@ import { SCENES, soundId } from '../lib/sounds.js'
 import { SoundError } from './audio.js'
 import type { Settings } from './settings.js'
 
+const sceneSounds = {
+  type: 'object' as const, additionalProperties: false, required: [...SCENES],
+  properties: Object.fromEntries(SCENES.map(scene => [scene, { type: 'string' as const }])),
+}
+
 // Only the file picker can grant access to a new clip. The tool can reuse its
 // identifier, but neither reads arbitrary paths nor receives the original name.
 export function soundTool(settings: Settings): ToolDefinition {
   return {
     name: 'session_sounds', host: 'independent',
-    description: 'List, preview, or set macOS desktop alerts for this profile. Import new clips in Session sounds.',
+    description: 'List, preview, or set desktop alerts for this profile. Import new clips in Session sounds.',
     parameters: {
       type: 'object', additionalProperties: false, required: ['action'],
       properties: {
@@ -23,10 +28,8 @@ export function soundTool(settings: Settings): ToolDefinition {
         properties: {
           ok: { type: 'boolean' }, error: { type: 'string' },
           systems: { type: 'array', items: { type: 'string' } },
-          selected: {
-            type: 'object', additionalProperties: false, required: [...SCENES],
-            properties: Object.fromEntries(SCENES.map(scene => [scene, { type: 'string' as const }])),
-          },
+          defaults: sceneSounds, selected: sceneSounds,
+          fallback: { type: 'array', items: { type: 'string' } },
           missing: { type: 'array', items: { type: 'string' } },
         },
       },
@@ -34,8 +37,8 @@ export function soundTool(settings: Settings): ToolDefinition {
     },
     async execute(input, exec) {
       try {
-        const { selected, systems, missing } = await settings.execute(input, exec.signal)
-        return { ok: true, systems, missing, selected: Object.fromEntries(SCENES.map(s => [s, soundId(selected[s])])) }
+        const { selected, systems, defaults, fallback, missing } = await settings.execute(input, exec.signal)
+        return { ok: true, systems, defaults, fallback, missing, selected: Object.fromEntries(SCENES.map(s => [s, soundId(selected[s])])) }
       } catch (error) {
         exec.signal.throwIfAborted()
         return { ok: false, error: error instanceof SoundError ? error.code : 'saveFailed' }

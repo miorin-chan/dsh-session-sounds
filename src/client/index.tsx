@@ -5,7 +5,7 @@ import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import type { PluginConfigViewProps } from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { KnobRow, KnobsPanel, KNOBS_LINK_BUTTON_CLASS as button } from '@miorin/dsh-plugin-knobs-ui'
-import { clipOptions, clips, DEFAULTS, ERRORS, SCENES, soundId, type Scene, type SoundSettings } from '../lib/sounds.js'
+import { clipOptions, clips, ERRORS, SCENES, soundId, type Scene, type SoundSettings } from '../lib/sounds.js'
 import { requestSettings, type Operation } from './api.js'
 import { labels, namespace, type LabelKey } from './labels.js'
 
@@ -40,30 +40,32 @@ function SoundRow({ scene, settings, pending, error, perform, t }: Localized & {
   const selectedId = soundId(selected)
   const imported = clipOptions(settings, scene, key => t(key))
   const missing = settings.missing.includes(scene)
+  const fallback = settings.fallback.includes(scene)
+  const defaultSound = settings.defaults[scene]
+  const reset = `${t('reset')} · ${defaultSound === 'mute' ? t('mute') : defaultSound}`
   const playing = pending?.action === 'preview' && pending.scene === scene
   const saving = pending && pending.action !== 'preview'
   const busy = saving && pending.scene === scene
   const problem = error ?? (missing ? 'missing' : undefined)
-  const feedback = busy ? 'saving' : playing ? 'playing' : problem
+  const feedback = busy ? 'saving' : playing ? 'playing' : problem ?? (fallback ? 'fallback' : undefined)
   const label = (key: LabelKey) => `${t(scene)} · ${t(key)}`
   return (
     <KnobRow
       wrap="wide" title={t(scene)} titleFor={id} aria-busy={busy || undefined}
-      feedback={feedback && { id: `${id}-feedback`, text: t(feedback), tone: busy || playing ? 'status' : 'alert' }}
+      feedback={feedback && { id: `${id}-feedback`, text: t(feedback), tone: feedback === problem ? 'alert' : 'status' }}
       control={
         <div className="dsh-sounds-controls">
           <select id={id} className={button} value={selectedId} disabled={saving}
             aria-describedby={feedback ? `${id}-feedback` : undefined}
-            title={typeof selected === 'object' ? selected.name : undefined}
+            title={typeof selected === 'object' ? selected.name : selected === 'mute' ? t('mute') : selected}
             onChange={event => perform({ action: 'set', scene, sound: event.currentTarget.value })}>
             <option value="mute">{t('mute')}</option>
             {imported.length > 0 && <optgroup label={t('custom')}>
               {imported.map(file => <option disabled={file.disabled} key={file.id} value={file.id}>{file.text}</option>)}
             </optgroup>}
-            <optgroup label={t('system')}>
-              {missing && typeof selected === 'string' && <option disabled value={selected}>{selected}</option>}
+            {settings.systems.length > 0 && <optgroup label={t('system')}>
               {settings.systems.map(name => <option key={name} value={name}>{name}</option>)}
-            </optgroup>
+            </optgroup>}
           </select>
           <button className={button} type="button" aria-label={label(playing ? 'stop' : 'preview')} title={t(playing ? 'stop' : 'preview')}
             aria-pressed={playing} disabled={saving || missing || selected === 'mute'}
@@ -79,13 +81,13 @@ function SoundRow({ scene, settings, pending, error, perform, t }: Localized & {
             </svg>
             <span className="dsh-sounds-import-label">{t('importFile')}</span>
           </button>
-          <input ref={picker} hidden type="file" accept=".mp3,.m4a,.wav,.aif,.aiff" onChange={event => {
+          <input ref={picker} hidden type="file" accept={settings.wavOnly ? '.wav' : '.mp3,.m4a,.wav,.aif,.aiff'} onChange={event => {
             const file = event.currentTarget.files?.[0]
             event.currentTarget.value = ''
             if (file) perform({ action: 'import', scene, file })
           }} />
-          <button type="button" className={button} aria-label={label('reset')} title={`${t('reset')} · ${DEFAULTS[scene]}`}
-            disabled={saving || selected === DEFAULTS[scene]} onClick={() => perform({ action: 'set', scene, sound: 'default' })}>
+          <button type="button" className={button} aria-label={`${t(scene)} · ${reset}`} title={reset}
+            disabled={saving} onClick={() => perform({ action: 'set', scene, sound: 'default' })}>
             <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M3 4v5h5M3.4 8a7 7 0 1 1 .8 6" />
             </svg>
@@ -145,7 +147,8 @@ function SettingsPanel({ t }: Localized) {
       after={notice === 'loadFailed'
         ? <div><button type="button" className={button} onClick={() => void perform({ action: 'list' })}>{t('retry')}</button></div>
         : settings && <p className="dsh-sounds-note">
-          {t('hint')}{clips(settings.selected).length > 0 && <> {t('retention')}</>}
+          {!settings.systems.length && <>{t('empty')} </>}
+          {t(settings.wavOnly ? 'wavHint' : 'hint')}{clips(settings.selected).length > 0 && <> {t('retention')}</>}
         </p>}>
       {settings ? SCENES.map(scene => (
         <SoundRow key={scene} {...{ t, scene, settings, pending, perform }}

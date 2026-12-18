@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { test } from 'node:test'
-import { DEFAULTS, SCENES, SYSTEM_SOUNDS, clipOptions } from '../lib/sounds.js'
+import { fileURLToPath } from 'node:url'
+import { build } from 'esbuild'
+import { SCENES, clipOptions } from '../lib/sounds.js'
 
 test('the built client only requires React, and registers the scoped form and all locale keys', async t => {
   const require = createRequire(import.meta.url)
@@ -26,15 +28,17 @@ test('the built client only requires React, and registers the scoped form and al
   assert.deepEqual(Object.keys(labels).sort(), ['de', 'en', 'es', 'fr', 'ja', 'pt', 'ru', 'zh'])
   for (const messages of Object.values(labels)) {
     assert.deepEqual(Object.keys(messages).sort(), Object.keys(labels.en).sort())
-    for (const key of [...SCENES, 'stop', 'retention', 'importFile', 'preview', 'mute', 'reset']) assert.ok(messages[key])
+    for (const key of [...SCENES, 'stop', 'retention', 'importFile', 'preview', 'mute', 'reset', 'fallback', 'empty', 'noPlayer', 'wavHint']) {
+      assert.ok(messages[key])
+    }
   }
 })
 
 test('chooser hides missing clips elsewhere, disables them in place and distinguishes namesakes', () => {
   const completed = { id: 'a'.repeat(64), name: 'ding.mp3' }
   const review = { id: 'b'.repeat(64), name: 'ding.mp3' }
-  const selected = { ...DEFAULTS, completed, question: completed, review }
-  const settings = { selected, systems: SYSTEM_SOUNDS, missing: [] }
+  const selected = { completed, question: completed, review, approval: 'mute' }
+  const settings = { selected, missing: [] }
   assert.deepEqual(clipOptions(settings, 'approval', String), [
     { id: completed.id, disabled: false, text: 'ding.mp3 · completed / question' },
     { id: review.id, disabled: false, text: 'ding.mp3 · review' },
@@ -43,4 +47,24 @@ test('chooser hides missing clips elsewhere, disables them in place and distingu
   assert.deepEqual(clipOptions(missing, 'approval', String), [{ id: review.id, disabled: false, text: 'ding.mp3' }])
   assert.equal(clipOptions(missing, 'completed', String)[0].disabled, true)
   assert.equal(clipOptions(missing, 'question', String)[0].disabled, true)
+})
+
+test('the panel accepts only local catalog names in selections and reset targets', async t => {
+  const built = await build({
+    entryPoints: [fileURLToPath(new URL('../src/client/api.ts', import.meta.url))], write: false, bundle: true, format: 'esm',
+  })
+  const { requestSettings } = await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].contents).toString('base64')}`)
+  const defaults = { completed: 'Windows Notify', question: 'Windows Ding', review: 'Windows Ding', approval: 'Windows Ding' }
+  const state = { selected: defaults, defaults, systems: ['Windows Ding', 'Windows Notify'], wavOnly: true, fallback: ['review'], missing: [] }
+  let response = state
+  t.mock.method(globalThis, 'fetch', async () => Response.json(response))
+  const list = () => requestSettings({ action: 'list' }, new AbortController().signal)
+  assert.deepEqual(await list(), state)
+  for (const patch of [
+    { selected: { ...defaults, review: 'Submarine' } }, { defaults: { ...defaults, completed: 'Blow' } },
+    { fallback: ['bogus'] }, { systems: [...state.systems, '../sound'] }, { systems: [...state.systems, 'default'] },
+  ]) {
+    response = { ...state, ...patch }
+    await assert.rejects(list(), /Unexpected response/)
+  }
 })

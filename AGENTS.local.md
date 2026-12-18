@@ -10,15 +10,20 @@
 - `CHANGELOG.md` 按版本记录变化；进度、排期与调试记录留在任务记录中，
   任务收尾前将已确认的产品决定写回 [DESIGN.md](DESIGN.md) 并留链接。
 - 插件管理器元数据存放于 `locale/*.json`，同步维护 `en zh ja de es fr pt ru`。
-- 插件详情页要整体短、每项一眼能懂。
+- [英文详情](docs/DETAIL.md)和[中文详情](docs/DETAIL.zh.md)保持简短，使用绝对 HTTPS 链接指向对应语言的指南。
   只展示用户当下需要知道或操作的内容，细节按需展开。
 
-[Host 源码](src/host/index.ts) 用 Cordis 的会话事件和请求中间件触发播放，用 `ctx.effect` 管理播放进程和定时器。
-[构建脚本](scripts/build.mts) 生成 `index.js`。
-Git 忽略该文件，npm 打包时包含它。DSH 类型依赖用 `import type` 引入。
-[test/host.test.mts](test/host.test.mts) 覆盖事件筛选、请求透传、提示音的合并及清理。
-修改源码与升级 DSH 后，按项目文档运行构建和检查。
-升级时同时核对事件接入和桌面音频输出。
+## 源码与检查
+
+Host、Client 和私有模块的 TypeScript 源码分别位于 `src/host/`、`src/client/` 和 `src/lib/`。
+[构建脚本](scripts/build.mts) 生成 `index.js`、`client.js` 与 `lib/` 下的 JavaScript。
+Git 忽略这些产物，npm 发布包须包含它们。DSH 类型依赖用 `import type` 引入。
+`pnpm run build:tools` 从 `scripts/` 下的 `.mts` 生成同路径 `.mjs`，Git 跟踪 TypeScript 源码。
+Node.js 22.18 或更新版本直接运行 `test/` 下的 `.test.mts`。
+
+修改源码或升级 DSH 后，按[项目文档](docs/README.md)构建和检查。
+测试应覆盖四个提醒场景、请求透传、提示音的合并与清理、设置和音频文件校验。
+升级时同时核对事件接入、设置面板和桌面音频输出。
 
 ## 复用 DSH 原生界面
 
@@ -45,6 +50,3 @@ Markdown 用 `docs/scripts/reflow md <path>` 重排，命令需要 Python 3.11 �
 在 DSH 沙箱内提交时，用 `PREK_HOME="${TMPDIR:?}/prek-dsh" git commit -m "<commit message>"`，
 让 reflow 钩子照常运行，并把 `prek` 的缓存和日志写到可写的临时目录。
 保持生成的 [AGENTS.md](AGENTS.md) 与工作区模板一致。
-
-`npm run build:tools` 从 `scripts/` 下的 `.mts` 生成同路径 `.mjs`，Git 跟踪 TypeScript 源码。
-Node.js 22.18 或更新版本直接运行 `.test.mts`。

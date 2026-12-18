@@ -1,5 +1,5 @@
-Plays **Glass** when a top-level conversation finishes a reply and **Ping** when an approval,
-plan review, or question is waiting.
-Requires DeepSeek Harness Desktop `0.2.2-rc.5` or newer on macOS.
+By default, **Glass** signals a completed reply in the main session and **Ping** signals a pending question,
+plan review, or approval request.
+Preview, change, or mute each alert separately.
 
 [View user guide](https://github.com/miorin-chan/dsh-session-sounds/blob/main/README.md)

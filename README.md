@@ -29,7 +29,8 @@ If no compatible system sounds are available, the default is **Mute** and you ca
 Moving a profile to another system keeps saved choices and uses local defaults for unavailable system sounds.
 
 Click **Preview** to hear the selected sound and click again to stop.
-**Restore default sound** clears the saved choice for that row.
+**Restore default sound** is available only when the selected sound differs from the local default for that row.
+Click it to clear the row’s saved choice.
 Adjust the system volume or disable the plugin to mute all alerts.
 
 Windows uses Windows PowerShell to play WAV files from the system Media folder.

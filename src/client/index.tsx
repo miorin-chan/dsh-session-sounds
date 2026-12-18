@@ -16,6 +16,7 @@ const styles = `
 .dsh-sounds-controls .knobs-link-button { flex:none; padding:0 6px; }
 .dsh-sounds-controls select.knobs-link-button { flex:1; width:138px; min-width:0; text-overflow:ellipsis; }
 .dsh-sounds-controls :disabled { opacity:.45; cursor:default; }
+.dsh-sounds-controls .knobs-link-button:disabled { background:transparent; }
 .dsh-sounds-controls [aria-pressed=true] { color:var(--dsw-alias-state-business-primary); }
 .dsh-sounds-controls svg { width:15px; height:15px; flex:none; }
 .dsh-sounds-note { color:var(--dsw-alias-label-tertiary); font-size:12px; line-height:18px; margin:0; }
@@ -27,7 +28,7 @@ type Localized = PropsLocale<typeof namespace>
 type Edit = Exclude<Operation, { action: 'list' }>
 type ErrorState = { scene?: Scene; message: LabelKey }
 
-function SoundRow({ scene, settings, pending, error, perform, t }: Localized & {
+export function SoundRow({ scene, settings, pending, error, perform, t }: Localized & {
   scene: Scene
   settings: SoundSettings
   pending?: Edit
@@ -87,7 +88,7 @@ function SoundRow({ scene, settings, pending, error, perform, t }: Localized & {
             if (file) perform({ action: 'import', scene, file })
           }} />
           <button type="button" className={button} aria-label={`${t(scene)} · ${reset}`} title={reset}
-            disabled={saving} onClick={() => perform({ action: 'set', scene, sound: 'default' })}>
+            disabled={saving || selected === defaultSound} onClick={() => perform({ action: 'set', scene, sound: 'default' })}>
             <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M3 4v5h5M3.4 8a7 7 0 1 1 .8 6" />
             </svg>

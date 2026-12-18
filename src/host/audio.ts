@@ -148,8 +148,8 @@ export function createPlayer(audio: DesktopAudio) {
     signal.addEventListener('abort', release, { once: true })
     return new Promise<boolean>(resolve => {
       try {
-        const { args, env } = playbackCommand(audio, path)
-        childProcess.execFile(audio.player, args, {
+        const { player, args, env } = playbackCommand(audio, path, !!request)
+        childProcess.execFile(player, args, {
           // Allow for process and audio device startup even for a full-length clip.
           timeout: (MAX_SECONDS + 1) * 1000, signal, env, windowsHide: true,
         }, error => {

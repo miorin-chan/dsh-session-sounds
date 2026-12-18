@@ -1,6 +1,10 @@
 import fs from 'node:fs'
 import { extname, posix, win32 } from 'node:path'
 import { SYSTEM_NAME, type Defaults, type Scene, type Sound } from '../lib/sounds.js'
+import { macPreview } from './mac-preview.js'
+
+const MAC_SOUNDS = '/System/Library/Sounds'
+const OSASCRIPT = '/usr/bin/osascript'
 
 const preferred = {
   darwin: { completed: 'Blow', question: 'Submarine', review: 'Submarine', approval: 'Bottle' },
@@ -49,7 +53,7 @@ function themeDirectories(root: string) {
 function backend(platform: NodeJS.Platform) {
   if (platform === 'darwin') {
     const player = '/usr/bin/afplay'
-    if (executable(player)) return { player, directories: ['/System/Library/Sounds'], extensions: ['.aiff', '.aif'] }
+    if (executable(player)) return { player, directories: [MAC_SOUNDS], extensions: ['.aiff', '.aif'] }
   }
   if (platform === 'win32') {
     const root = process.env.SystemRoot || process.env.WINDIR || 'C:\\Windows'
@@ -114,10 +118,15 @@ export function desktopAudio(platform: NodeJS.Platform) {
 
 export type DesktopAudio = NonNullable<ReturnType<typeof desktopAudio>>
 
-export function playbackCommand(audio: DesktopAudio, path: string) {
-  if (audio.platform !== 'win32') return { args: [path] }
+export function playbackCommand(audio: DesktopAudio, path: string, preview: boolean) {
+  if (preview && audio.platform === 'darwin' && executable(OSASCRIPT)) {
+    const mode = posix.dirname(path) === MAC_SOUNDS ? 'system' : 'full'
+    return { player: OSASCRIPT, args: ['-l', 'JavaScript', '-e', macPreview, path, mode] }
+  }
+  if (audio.platform !== 'win32') return { player: audio.player, args: [path] }
   // Pass the filename as data, including spaces, quotes and PowerShell metacharacters.
   return {
+    player: audio.player,
     args: ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command',
       "$ErrorActionPreference = 'Stop'; [System.Media.SoundPlayer]::new($env:DSH_SESSION_SOUND).PlaySync()"],
     env: { ...process.env, DSH_SESSION_SOUND: path },

@@ -9,6 +9,7 @@ import { build } from 'esbuild'
 import { ENDPOINT, MAX_BYTES, SCENES } from '../lib/sounds.js'
 
 const DEFAULTS = { completed: 'Blow', question: 'Submarine', review: 'Submarine', approval: 'Bottle' }
+const osascript = '/usr/bin/osascript'
 const windows = 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe'
 const media = 'C:\\Windows\\Media'
 const stereo = '/usr/share/sounds/freedesktop/stereo'
@@ -80,13 +81,16 @@ async function activate(t, { platform = 'darwin', electron = '44.7.0', overrides
   const played = []
   const nativeExec = childProcess.execFile
   t.mock.method(childProcess, 'execFile', (file, args, options, done) => {
-    if (file !== player) {
+    if (file !== player && file !== osascript) {
       assert.ok(['/usr/bin/afinfo', '/usr/bin/afconvert'].includes(file))
       return nativeExec(file, args, options, done)
     }
     assert.equal(options.timeout, 6000)
-    if (platform !== 'win32') assert.equal(args.length, 1)
-    const sound = platform === 'win32' ? options.env.DSH_SESSION_SOUND : args[0]
+    if (file === osascript) {
+      assert.equal(platform, 'darwin')
+      assert.deepEqual(args.slice(0, 3), ['-l', 'JavaScript', '-e'])
+    } else if (platform !== 'win32') assert.equal(args.length, 1)
+    const sound = platform === 'win32' ? options.env.DSH_SESSION_SOUND : file === osascript ? args[4] : args[0]
     const processHandle = { sound, file, args, done, signal: options.signal, hidden: options.windowsHide }
     played.push(processHandle)
     return processHandle
@@ -462,7 +466,57 @@ test('rejects invalid scenes, wrong extensions, traversal, empty and oversized u
   assert.deepEqual(readdirSync(dir), [])
 })
 
+test('Mac previews use afplay if the script runner is unavailable', async t => {
+  const { played, run } = await activate(t, { files: { '/System/Library/Sounds': ['Blow.aiff'] } })
+  const preview = run({ action: 'preview', scene: 'completed' })
+  assert.equal(played[0].file, '/usr/bin/afplay')
+  assert.deepEqual(played[0].args, ['/System/Library/Sounds/Blow.aiff'])
+  played[0].done(null)
+  assert.ok((await preview).ok)
+})
+
 // Exercise the actual macOS audio decoder without sending sound to an output device.
+test('Mac previews skip only quiet system tails, keeping later sounds and full imported clips', mac, async t => {
+  const { dir, played, run, listeners, upload } = await activate(t)
+  const preview = run({ action: 'preview', scene: 'completed' })
+  assert.equal(played[0].file, osascript)
+  const script = played[0].args[3]
+  assert.deepEqual(played[0].args.slice(4), ['/System/Library/Sounds/Blow.aiff', 'system'])
+  assert.ok(!script.includes(played[0].sound))
+  played[0].done(null)
+  assert.ok((await preview).ok)
+  listeners.get('session/event')(root, rootTurn)
+  assert.equal(played[1].file, '/usr/bin/afplay')
+  played[1].done(null)
+
+  const samples = silentWav(44100)
+  samples.writeInt16LE(10000, 44 + 4410 * 2)
+  samples.writeInt16LE(-1000, 44 + 26460 * 2) // Another sound at 600 ms after a pause.
+  samples.writeInt16LE(10, 44 + 42000 * 2) // Below -60 dBFS.
+  assert.ok((await upload('review', 'my clip.wav', samples)).ok)
+  const imported = run({ action: 'preview', scene: 'review' })
+  assert.equal(played[2].file, osascript)
+  assert.equal(played[2].args[3], script)
+  assert.equal(played[2].args[5], 'full')
+  played[2].done(null)
+  assert.ok((await imported).ok)
+
+  // Run the native analysis in isolation. Never open an output device in a unit test.
+  const silent = join(dir, 'silent.wav')
+  fs.writeFileSync(silent, silentWav(44100))
+  const measure = `function run(argv) {
+    const url = $.NSURL.fileURLWithPath(argv[0])
+    return JSON.stringify([previewEnd(url, 'system', 1), previewEnd(url, 'full', 1),
+      previewEnd($.NSURL.fileURLWithPath(argv[1]), 'system', 1)])
+  }`
+  const output = childProcess.execFileSync(osascript, ['-l', 'JavaScript', '-e', script, '-e', measure, played[2].sound, silent],
+    { timeout: 5000, encoding: 'utf8' })
+  const [system, full, quiet] = JSON.parse(output)
+  assert.ok(system >= 0.68 && system < 0.71, `unexpected end ${system}`)
+  assert.equal(full, 1)
+  assert.equal(quiet, 1)
+})
+
 test('imports, shares, previews and releases only the last reference to a local copy', mac, async t => {
   const { upload, run, request, command, played, dir, listeners } = await activate(t)
   const original = readFileSync('/System/Library/Sounds/Glass.aiff')

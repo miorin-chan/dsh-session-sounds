@@ -39,20 +39,82 @@ test('the built client only requires React, and registers the scoped form and al
   assert.deepEqual(Object.keys(labels).sort(), ['de', 'en', 'es', 'fr', 'ja', 'pt', 'ru', 'zh'])
   for (const messages of Object.values(labels)) {
     assert.deepEqual(Object.keys(messages).sort(), Object.keys(labels.en).sort())
-    for (const key of [...SCENES, 'stop', 'retention', 'importFile', 'preview', 'mute', 'reset', 'fallback', 'empty', 'noPlayer', 'wavHint']) {
+    for (const key of [...SCENES, 'stop', 'retention', 'importFile', 'importFor', 'preview', 'mute', 'reset', 'fallback', 'empty', 'noPlayer', 'wavHint']) {
       assert.ok(messages[key])
     }
   }
 })
 
-test('reset is enabled only for a non-default sound while no changes are being saved', () => {
-  const defaults = { completed: 'Blow', question: 'Submarine', review: 'Submarine', approval: 'Bottle' }
-  const settings = {
-    defaults, systems: ['Blow', 'Submarine', 'Bottle'], wavOnly: false, missing: [], fallback: [],
-    selected: { ...defaults, question: 'mute', review: 'Blow', approval: { id: 'a'.repeat(64), name: 'Bottle.wav' } },
+const defaults = { completed: 'Blow', question: 'Submarine', review: 'Submarine', approval: 'Bottle' }
+const settings = {
+  defaults, systems: ['Blow', 'Submarine', 'Bottle'], wavOnly: false, missing: [], fallback: [],
+  selected: { ...defaults, question: 'mute', review: 'Blow', approval: { id: 'a'.repeat(64), name: 'Bottle.wav' } },
+}
+
+function renderRow(scene, props = {}) {
+  return renderToStaticMarkup(createElement(plugin.SoundRow, { scene, settings, t: String, ...props }))
+}
+
+test('preview and save stay inside the controls without inserting a feedback line', () => {
+  const pending = { action: 'preview', scene: 'completed' }
+  const idle = renderRow('completed')
+  const playing = renderRow('completed', { pending })
+  const saving = renderRow('completed', { pending: { action: 'set', scene: 'completed', sound: 'Bottle' } })
+  for (const row of [idle, playing, saving]) {
+    assert.doesNotMatch(row, /knobs-feedback|type="file"|importFile/)
+    assert.equal(row.match(/<button\b/g)?.length, 2)
   }
+  assert.match(idle, /aria-label="completed · preview"/)
+  assert.doesNotMatch(idle, /data-playing/)
+  assert.match(playing, /aria-label="completed · stop"[^>]*data-playing="true"/)
+  assert.equal(renderRow('review', { pending }), renderRow('review'))
+  assert.match(saving, /aria-busy="true"/)
+  assert.match(saving, /aria-label="saving"/)
+})
+
+test('unavailable sounds and failures keep visible feedback and accessible descriptions', () => {
+  const missing = renderRow('approval', { settings: { ...settings, missing: ['approval'] } })
+  for (const row of [missing, renderRow('question')]) {
+    assert.match(row, /<button\b[^>]* · preview"[^>]*disabled=/)
+  }
+  assert.match(missing, /role="alert">missing</)
+  assert.match(renderRow('completed', { error: 'playFailed' }), /role="alert">playFailed</)
+  const fallback = renderRow('completed', {
+    settings: { ...settings, fallback: ['completed'] }, pending: { action: 'preview', scene: 'completed' },
+  })
+  assert.match(fallback, /role="status">fallback</)
+  assert.match(fallback, /<select\b[^>]*aria-describedby="[^"]+-feedback"/)
+})
+
+test('one collapsed import picker offers each alert and the formats supported on this desktop', () => {
+  const render = (state, pending?) => renderToStaticMarkup(createElement(plugin.ImportAudio, { settings: state, pending, t: String }))
+  const general = render(settings)
+  assert.match(general, /^<details class="dsh-sounds-import"><summary>.*importFile<\/summary>/)
+  assert.equal(general.match(/type="file"/g)?.length, 1)
+  assert.match(general, /accept="\.mp3,\.m4a,\.wav,\.aif,\.aiff"/)
+  assert.match(general, /importFor hint/)
+  assert.match(general, />retention</)
+  for (const scene of SCENES) assert.ok(general.includes(`aria-label="${scene} · importFile"`))
+  const wav = render({ ...settings, wavOnly: true, selected: defaults })
+  assert.match(wav, /accept="\.wav"/)
+  assert.match(wav, /importFor wavHint/)
+  assert.doesNotMatch(wav, /retention|\.mp3/)
+  assert.equal(render(settings, { action: 'preview', scene: 'review' }), general)
+  const saving = render(settings, { action: 'import', scene: 'approval' })
+  assert.equal(saving.match(/<button\b[^>]*disabled=/g)?.length, SCENES.length)
+})
+
+test('import failures name the affected scene and stay visible when the picker is collapsed', () => {
+  const error = { scene: 'question', message: 'tooLong' }
+  const markup = renderToStaticMarkup(createElement(plugin.ImportAudio, { settings, error, t: String }))
+  const id = markup.match(/aria-label="question · importFile" aria-describedby="([^"]+)"/)?.[1]
+  assert.ok(id)
+  assert.ok(markup.includes(`</details><p id="${id}" class="knobs-feedback" role="alert">question · tooLong</p>`))
+})
+
+test('reset is enabled only for a non-default sound while no changes are being saved', () => {
   function resetDisabled(scene, state = settings, pending?) {
-    const row = renderToStaticMarkup(createElement(plugin.SoundRow, { scene, settings: state, pending, t: String }))
+    const row = renderRow(scene, { settings: state, pending })
     const button = row.match(/<button\b[^>]*aria-label="[^"]* · reset · [^"]*"[^>]*>/)?.[0]
     assert.ok(button)
     return /\bdisabled=/.test(button)

@@ -87,7 +87,7 @@ async function activate(t, { platform = 'darwin', electron = '44.7.0', overrides
     assert.equal(options.timeout, 6000)
     if (platform !== 'win32') assert.equal(args.length, 1)
     const sound = platform === 'win32' ? options.env.DSH_SESSION_SOUND : args[0]
-    const processHandle = { sound, file, args, done, kill: t.mock.fn(), signal: options.signal, hidden: options.windowsHide }
+    const processHandle = { sound, file, args, done, signal: options.signal, hidden: options.windowsHide }
     played.push(processHandle)
     return processHandle
   })
@@ -128,7 +128,7 @@ async function activate(t, { platform = 'darwin', electron = '44.7.0', overrides
   apply(ctx, fields)
   assert.equal(route.path, ENDPOINT)
   const request = (init = {}) => route.fetch(new Request('http://localhost' + ENDPOINT, init))
-  const command = input => request({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input) })
+  const command = (input, signal?) => request({ method: 'POST', signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify(input) })
   const upload = (scene, name, body, signal) => request({
     method: 'POST', signal, body,
     headers: { 'content-type': 'application/octet-stream', 'x-sound-scene': scene, 'x-sound-name': encodeURIComponent(name) },
@@ -209,7 +209,7 @@ test('quickly settled and aborted requests stay silent, and unload cancels pendi
   dispose()
   t.mock.timers.tick(250)
   assert.equal(played.length, 1)
-  assert.equal(played[0].kill.mock.callCount(), 1)
+  assert.equal(played[0].signal.aborted, true)
   response.resolve('finished')
   assert.deepEqual(await Promise.all([pending, cancelled]), ['finished', 'finished'])
 })
@@ -611,6 +611,83 @@ test('cancelling a preview reaches the native player and allows another preview'
   await assert.rejects(result, { name: 'AbortError' })
   const retry = run(op)
   assert.equal(played.length, 2)
+  played[1].done(null)
+  assert.equal((await retry).ok, true)
+})
+
+test('switching between scenes sharing a sound replaces the preview before transport cancellation arrives', async t => {
+  const { command, played, listeners, saved } = await activate(t, { overrides: { completed: 'Submarine' } })
+  const old = new AbortController()
+  const first = command({ action: 'preview', scene: 'question' }, old.signal)
+  await new Promise(resolve => setImmediate(resolve))
+  const second = command({ action: 'preview', scene: 'review' })
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(played.length, 2)
+  assert.equal(played[0].signal.aborted, true)
+  assert.equal(played[0].sound, played[1].sound)
+  old.abort()
+  played[0].done(new Error('stopped'))
+  assert.ok((await first).ok)
+  listeners.get('session/event')(root, rootTurn)
+  assert.equal(played.length, 2, 'a late callback cannot clear the replacement')
+  assert.equal(played[1].signal.aborted, false)
+  played[1].done(null)
+  assert.ok((await second).ok)
+  assert.deepEqual(saved, { completed: 'Submarine' })
+})
+
+test('switching to another sound cancels the preview but leaves unrelated notifications alone', async t => {
+  const { played, listeners, run } = await activate(t)
+  listeners.get('session/event')(root, rootTurn)
+  const first = run({ action: 'preview', scene: 'question' })
+  const second = run({ action: 'preview', scene: 'approval' })
+  assert.equal(played[1].signal.aborted, true)
+  assert.equal(played[0].signal.aborted, false)
+  assert.equal(played[2].signal.aborted, false)
+  played[1].done(new Error('superseded'))
+  played[0].done(null)
+  played[2].done(null)
+  assert.equal((await first).ok, true)
+  assert.equal((await second).ok, true)
+})
+
+test('previewing an active alert restarts it once and still coalesces repeated notifications', async t => {
+  const { listeners, played, run } = await activate(t)
+  const notify = () => listeners.get('session/event')(root, rootTurn)
+  notify()
+  const preview = run({ action: 'preview', scene: 'completed' })
+  assert.equal(played[0].signal.aborted, true)
+  played[0].done(new Error('superseded'))
+  notify()
+  assert.equal(played.length, 2)
+  assert.equal(played[1].signal.aborted, false)
+  played[1].done(null)
+  assert.equal((await preview).ok, true)
+})
+
+test('stopping and immediately replaying works even before the previous process exits', async t => {
+  const { played, run } = await activate(t)
+  const controller = new AbortController()
+  const op = { action: 'preview', scene: 'completed' }
+  const first = run(op, controller.signal)
+  controller.abort()
+  const second = run(op)
+  assert.equal(played.length, 2)
+  played[0].done(controller.signal.reason)
+  played[1].done(null)
+  await assert.rejects(first, { name: 'AbortError' })
+  assert.equal((await second).ok, true)
+})
+
+test('a real player failure is reported, and retry starts a fresh preview', async t => {
+  const { played, run } = await activate(t)
+  const warn = t.mock.method(console, 'warn', () => {})
+  const op = { action: 'preview', scene: 'approval' }
+  const first = run(op)
+  played[0].done(Object.assign(new Error('playback failed'), { code: 1 }))
+  assert.deepEqual(await first, { ok: false, error: 'playFailed' })
+  assert.equal(warn.mock.callCount(), 1)
+  const retry = run(op)
   played[1].done(null)
   assert.equal((await retry).ok, true)
 })

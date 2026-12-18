@@ -122,34 +122,54 @@ export async function importClip(directory: string, name: string, bytes: Buffer,
 }
 
 export function createPlayer(audio: DesktopAudio) {
-  const active = new Map<string, childProcess.ChildProcess>()
+  const active = new Map<string, AbortController>()
+  let preview: AbortController | undefined
   let disposed = false
   let warned = false
 
-  function play(path: string, signal?: AbortSignal): Promise<boolean> {
-    if (disposed || signal?.aborted || active.has(path)) return Promise.resolve(false)
+  function play(path: string, request?: AbortSignal): Promise<boolean> {
+    if (disposed || request?.aborted) return Promise.resolve(false)
+    // The next preview can arrive before the previous request's disconnect.
+    // Only automatic alerts coalesce. Explicit playback gets a fresh start.
+    if (request) {
+      preview?.abort()
+      active.get(path)?.abort()
+    } else if (active.has(path)) return Promise.resolve(false)
+
+    const controller = new AbortController()
+    const signal = request ? AbortSignal.any([request, controller.signal]) : controller.signal
+    if (request) preview = controller
+    active.set(path, controller)
+    function release() {
+      if (preview === controller) preview = undefined
+      if (active.get(path) === controller) active.delete(path)
+      signal.removeEventListener('abort', release)
+    }
+    signal.addEventListener('abort', release, { once: true })
     return new Promise<boolean>(resolve => {
       try {
         const { args, env } = playbackCommand(audio, path)
-        const player = childProcess.execFile(audio.player, args, {
+        childProcess.execFile(audio.player, args, {
           // Allow for process and audio device startup even for a full-length clip.
           timeout: (MAX_SECONDS + 1) * 1000, signal, env, windowsHide: true,
         }, error => {
-          active.delete(path)
-          if (error && !error.killed && !signal?.aborted && !disposed && !warned) {
+          release()
+          if (error && !error.killed && !signal.aborted && !disposed && !warned) {
             warned = true
             console.warn('[dsh-session-sounds] Could not play the alert.', error.code)
           }
-          resolve(!error)
+          resolve(!error || signal.aborted)
         })
-        active.set(path, player)
-      } catch { resolve(false) }
+      } catch {
+        release()
+        resolve(false)
+      }
     })
   }
 
   function dispose() {
     disposed = true
-    for (const player of active.values()) player.kill()
+    for (const controller of active.values()) controller.abort()
     active.clear()
   }
 

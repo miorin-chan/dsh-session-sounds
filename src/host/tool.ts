@@ -38,6 +38,7 @@ export function soundTool(settings: Settings): ToolDefinition {
     async execute(input, exec) {
       try {
         const { selected, systems, defaults, fallback, missing } = await settings.execute(input, exec.signal)
+        exec.signal.throwIfAborted()
         return { ok: true, systems, defaults, fallback, missing, selected: Object.fromEntries(SCENES.map(s => [s, soundId(selected[s])])) }
       } catch (error) {
         exec.signal.throwIfAborted()

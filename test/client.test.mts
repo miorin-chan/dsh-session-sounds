@@ -78,7 +78,11 @@ test('unavailable sounds and failures keep visible feedback and accessible descr
     assert.match(row, /<button\b[^>]* · preview"[^>]*disabled=/)
   }
   assert.match(missing, /role="alert">missing</)
-  assert.match(renderRow('completed', { error: 'playFailed' }), /role="alert">playFailed</)
+  const failed = renderRow('completed', { error: 'playFailed' })
+  const id = failed.match(/<button\b[^>]* · preview"[^>]*aria-describedby="([^"]+)"/)?.[1]
+  assert.ok(id)
+  assert.ok(failed.includes(`id="${id}"`))
+  assert.match(failed, /role="alert">playFailed</)
   const fallback = renderRow('completed', {
     settings: { ...settings, fallback: ['completed'] }, pending: { action: 'preview', scene: 'completed' },
   })

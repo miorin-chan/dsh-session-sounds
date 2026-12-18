@@ -52,6 +52,7 @@ export function SoundRow({ scene, settings, pending, error, perform, t }: Contro
         <div className="dsh-sounds-controls">
           <div className="dsh-sounds-field">
             <button className={button} type="button" aria-label={label(playing ? 'stop' : 'preview')} title={t(playing ? 'stop' : 'preview')}
+              aria-describedby={problem === 'playFailed' ? `${id}-feedback` : undefined}
               data-playing={playing || undefined} disabled={saving || missing || selected === 'mute'}
               onClick={() => perform({ action: 'preview', scene })}>
               <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">

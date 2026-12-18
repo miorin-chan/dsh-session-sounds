@@ -110,6 +110,7 @@ export async function respond(request: Request, settings: Settings | undefined, 
   const headers = { 'Cache-Control': 'no-store' }
   const signal = AbortSignal.any([request.signal, lifetime])
   try {
+    request.signal.throwIfAborted()
     if (!settings) {
       const desktop = process.versions.electron && ['win32', 'linux'].includes(process.platform)
       throw new SoundError(desktop ? 'noPlayer' : 'unsupported')
@@ -129,6 +130,8 @@ export async function respond(request: Request, settings: Settings | undefined, 
     }
     return Response.json(await settings.execute(input, signal), { headers })
   } catch (error) {
+    // A quick stop can disconnect the client while the command body is still being read.
+    if (request.signal.aborted) return new Response(null, { status: 204, headers })
     const code = error instanceof SoundError ? error.code : 'saveFailed'
     return Response.json({ error: code }, { headers, status: code === 'tooLarge' ? 413 : 400 })
   }

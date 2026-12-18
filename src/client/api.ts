@@ -44,6 +44,7 @@ export async function requestSettings(operation: Operation, signal: AbortSignal)
     init.body = JSON.stringify(operation)
   }
   const response = await send(ENDPOINT, init)
+  signal.throwIfAborted()
   const data: unknown = await response.json()
   if (data && typeof data === 'object' && 'error' in data && ERRORS.some(code => code === data.error)) {
     throw new Error(String(data.error))

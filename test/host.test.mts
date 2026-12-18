@@ -634,6 +634,11 @@ test('the panel request code round-trips Unicode filenames, binary audio and JSO
   assert.equal(fetch.mock.callCount(), 3)
   await assert.rejects(requestSettings({ ...upload, file: new File(['bad'], 'x.wav') }, signal), /invalidAudio/)
   assert.equal(fetch.mock.callCount(), 4)
+
+  const cancel = new AbortController()
+  const preview = requestSettings({ action: 'preview', scene: 'review' }, cancel.signal)
+  cancel.abort()
+  await assert.rejects(preview, { name: 'AbortError' })
 })
 
 test('re-importing the same MP3 shares a single WAV and repairs a missing copy', mac, async t => {
@@ -651,6 +656,21 @@ test('re-importing the same MP3 shares a single WAV and repairs a missing copy',
   const repaired = await upload('approval', 'short.mp3', silence)
   assert.deepEqual((await repaired.json()).missing, [])
   assert.deepEqual(readdirSync(folder), [`${id}.wav`])
+})
+
+test('cancelling before playback starts returns no content instead of a save error', async t => {
+  const { command, played, saved } = await activate(t)
+  for (const early of [true, false]) {
+    const cancel = new AbortController()
+    if (early) cancel.abort()
+    const request = command({ action: 'preview', scene: 'review' }, cancel.signal)
+    if (!early) cancel.abort()
+    const result = await request
+    assert.equal(result.status, 204)
+    assert.equal(result.body, null)
+  }
+  assert.equal(played.length, 0)
+  assert.deepEqual(saved, {})
 })
 
 test('cancelling a preview reaches the native player and allows another preview', async t => {

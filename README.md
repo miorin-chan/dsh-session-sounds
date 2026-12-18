@@ -3,7 +3,7 @@
 [简体中文](README.zh.md)
 
 Hear when a reply is ready or the assistant needs your input, even while you’re in another app.
-Requires DeepSeek Harness Desktop for macOS in the 0.3.0 release line (`>=0.3.0-alpha.1 <0.3.1-0`).
+Requires DeepSeek Harness Desktop 0.3.0 (`>=0.3.0-alpha.1 <0.3.1-0`) on macOS, Windows, or Linux.
 
 ## Set up alerts
 
@@ -13,28 +13,38 @@ Choose this directory under **Plugins → Add plugin** and enable **Session soun
 Open **Plugins → Session sounds**. If you installed this version through **Session Modular Improvement Plan**,
 click the **Session sounds** title in that bundle to expand its settings.
 
-| Alert | When it plays | Default |
-| --- | --- | --- |
-| Main session complete | The main session finishes a reply successfully. | Glass |
-| Assistant question | The assistant is waiting for your answer. | Ping |
-| Plan review | A plan is ready for you to review. | Ping |
-| Approval request | An action needs your approval. | Ping |
+| Alert | When it plays | macOS | Windows | Linux |
+| --- | --- | --- | --- | --- |
+| Main session complete | The main session finishes a reply successfully. | Blow | Windows Notify | complete |
+| Assistant question | The assistant is waiting for your answer. | Submarine | Windows Ding | message |
+| Plan review | A plan is ready for you to review. | Submarine | Windows Ding | message |
+| Approval request | An action needs your approval. | Bottle | Windows User Account Control | dialog-question |
 
 Only requests still pending after 250 ms trigger the last three alerts.
 Subagent completions, cancellations, and errors stay silent.
 
-In each row, choose a macOS system sound or **Mute**.
+Each row offers **Mute** and the system sounds available on the computer running Desktop.
+The table lists preferred defaults. If a preferred sound is missing, the plugin picks another local sound.
+If no compatible system sounds are available, the default is **Mute** and you can still import a clip.
+Moving a profile to another system keeps saved choices and uses local defaults for unavailable system sounds.
+
 Click **Preview** to hear the selected sound and click again to stop.
-**Restore default sound** resets just that row.
-Adjust the volume in macOS or disable the plugin to mute all alerts.
+**Restore default sound** clears the saved choice for that row.
+Adjust the system volume or disable the plugin to mute all alerts.
+
+Windows uses Windows PowerShell to play WAV files from the system Media folder.
+Linux uses `pw-play` or `paplay` for Ogg and WAV files from installed sound themes, or `aplay` for WAV only.
+After installing a player, restart Desktop.
+Web-only sessions stay silent.
 
 If the assistant has access to `session_sounds`, you can ask it to list, preview, or change sounds for this profile.
 To import a new clip, choose the file yourself in the panel.
 
 ## Use your own sound
 
-Select **Import audio** in a row and choose an MP3, M4A, WAV, or AIFF (`.aiff` or `.aif`) file.
-Each file can be up to **5 MiB** and **5 seconds** long, as measured by the macOS audio decoder.
+Select **Import audio** in a row. Each file can be up to **5 MiB** and **5 seconds** long.
+On macOS, choose MP3, M4A, WAV, or AIFF (`.aiff` or `.aif`).
+On Windows and Linux, choose an 8- or 16-bit PCM WAV file (mono or stereo, 8–192 kHz).
 The plugin checks the file locally, saves a copy, and assigns it to that alert.
 If the import or save fails, your previous setting stays in place.
 

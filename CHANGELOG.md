@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.5 — 2026-12-19
+
+- Customize per-alert session notifications with system sounds or local audio clips and per-platform defaults.
+- Simplify inline sound controls and previews: replace active previews cleanly,
+  finish macOS previews at the audible end, distinguish cancelled previews from errors,
+  and disable reset when matching the local default.
+- Repin DSH type dependencies for `0.3.0-rc.4`.
+
 ## 0.1.4 — 2026-12-15
 
 - Support the DSH 0.3.0 release line.

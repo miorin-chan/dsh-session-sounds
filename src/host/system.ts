@@ -7,9 +7,9 @@ const MAC_SOUNDS = '/System/Library/Sounds'
 const OSASCRIPT = '/usr/bin/osascript'
 
 const preferred = {
-  darwin: { completed: 'Blow', question: 'Submarine', review: 'Submarine', approval: 'Bottle' },
-  win32: { completed: 'Windows Notify', question: 'Windows Ding', review: 'Windows Ding', approval: 'Windows User Account Control' },
-  linux: { completed: 'complete', question: 'message', review: 'message', approval: 'dialog-question' },
+  darwin: { completed: 'Blow', subagent: 'mute', question: 'Submarine', review: 'Submarine', approval: 'Bottle' },
+  win32: { completed: 'Windows Notify', subagent: 'mute', question: 'Windows Ding', review: 'Windows Ding', approval: 'Windows User Account Control' },
+  linux: { completed: 'complete', subagent: 'mute', question: 'message', review: 'message', approval: 'dialog-question' },
 } satisfies Record<string, Defaults>
 
 function entries(directory: string): fs.Dirent[] {
@@ -88,7 +88,7 @@ function catalog(platform: keyof typeof preferred, output: NonNullable<ReturnTyp
   const fallback = platform === 'win32' ? ['Windows Notify', 'Windows Ding', 'notify', 'ding']
     : platform === 'linux' ? ['dialog-information', 'message-new-instant', 'bell'] : ['Glass', 'Ping']
   const defaults: Defaults = {
-    completed: pick(choices.completed, ...fallback), question: pick(choices.question, ...fallback),
+    completed: pick(choices.completed, ...fallback), subagent: choices.subagent, question: pick(choices.question, ...fallback),
     review: pick(choices.review, ...fallback), approval: pick(choices.approval, ...fallback),
   }
   return { systems, files, defaults }

@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 import { ENDPOINT, MAX_BYTES, SCENES } from '../lib/sounds.js'
 
-const DEFAULTS = { completed: 'Blow', question: 'Submarine', review: 'Submarine', approval: 'Bottle' }
+const DEFAULTS = { completed: 'Blow', subagent: 'mute', question: 'Submarine', review: 'Submarine', approval: 'Bottle' }
 const osascript = '/usr/bin/osascript'
 const windows = 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe'
 const media = 'C:\\Windows\\Media'
@@ -174,6 +174,47 @@ test('plays Blow on top-level completion and coalesces concurrent playback', asy
   assert.equal(played.length, 2)
 })
 
+test('subagent completion stays muted by default and plays only its own alert when selected', async t => {
+  const { listeners, played, run, command, saved } = await activate(t)
+  const emit = listeners.get('session/event')
+  emit(child, rootTurn)
+  assert.equal(played.length, 0)
+  const set = { action: 'set', scene: 'subagent', sound: 'Tink' }
+  assert.equal((await command(set)).ok, true)
+  assert.deepEqual(saved, { subagent: 'Tink' })
+  emit(child, rootTurn)
+  assert.deepEqual(played.map(player => player.sound), ['/System/Library/Sounds/Tink.aiff'])
+  played[0].done(null)
+  emit(root, rootTurn)
+  assert.equal(played[1].sound, '/System/Library/Sounds/Blow.aiff')
+  played[1].done(null)
+  assert.equal((await run({ ...set, sound: 'default' })).selected.subagent, 'mute')
+  assert.deepEqual(saved, {})
+})
+
+test('turns started only by subagent messages do not report main-session completion', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { listeners, played, run } = await activate(t)
+  const emit = listeners.get('session/event')
+  for (const kind of ['agent-message', 'subagent-settled']) {
+    emit(root, { type: 'turn/start', data: { turn: 1 } })
+    emit(root, { type: 'user/message', data: { source: { kind } } })
+    emit(root, rootTurn)
+  }
+  assert.equal(played.length, 0)
+  emit(root, { type: 'turn/start', data: { turn: 2 } })
+  emit(root, { type: 'user/message', data: { source: { kind: 'user' } } })
+  emit(root, { type: 'user/message', data: { source: { kind: 'agent-message' } } })
+  emit(root, rootTurn)
+  assert.equal(played[0].sound, '/System/Library/Sounds/Blow.aiff')
+  played[0].done(null)
+  assert.equal((await run({ action: 'set', scene: 'subagent', sound: 'Tink' })).selected.subagent, 'Tink')
+  emit(root, { type: 'turn/start', data: { turn: 3 } })
+  emit(root, { type: 'user/message', data: { source: { kind: 'subagent-settled' } } })
+  emit(root, { type: 'turn/end', data: { reason: { kind: 'completed' } } })
+  assert.equal(played.length, 1)
+})
+
 test('plays Submarine for questions and reviews, Bottle for approvals, and forwards results', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const { listeners, played } = await activate(t)
@@ -297,7 +338,7 @@ test('restore clears an explicit choice equal to the new default, preserving the
   const { saved, run } = await activate(t, { overrides: DEFAULTS })
   const result = await run({ action: 'set', scene: 'question', sound: 'default' })
   assert.deepEqual(result.selected, DEFAULTS)
-  assert.deepEqual(saved, { completed: 'Blow', review: 'Submarine', approval: 'Bottle' })
+  assert.deepEqual(saved, { completed: 'Blow', subagent: 'mute', review: 'Submarine', approval: 'Bottle' })
 })
 
 test('Windows offers local WAV names, resolves foreign choices without saving, and uses a fixed PowerShell command', async t => {
@@ -313,7 +354,8 @@ test('Windows offers local WAV names, resolves foreign choices without saving, a
   const state = await (await request()).json()
   assert.deepEqual(state.systems, [unusual, 'Windows Ding', 'Windows Notify', 'Windows User Account Control'])
   assert.deepEqual(state.defaults, {
-    completed: 'Windows Notify', question: 'Windows Ding', review: 'Windows Ding', approval: 'Windows User Account Control',
+    completed: 'Windows Notify', subagent: 'mute', question: 'Windows Ding',
+    review: 'Windows Ding', approval: 'Windows User Account Control',
   })
   assert.deepEqual(state.selected, { ...state.defaults, review: 'mute' })
   assert.deepEqual(state.fallback, ['completed', 'question', 'approval'])
@@ -388,8 +430,8 @@ for (const player of ['/usr/bin/pw-play', '/usr/bin/paplay', '/usr/bin/aplay']) 
     const state = await (await request()).json()
     assert.deepEqual(state.systems, wavOnly ? ['alert', 'bell'] : ['alert', 'bell', 'complete', 'dialog-question', 'message'])
     assert.deepEqual(state.defaults, wavOnly
-      ? { completed: 'bell', question: 'bell', review: 'bell', approval: 'bell' }
-      : { completed: 'complete', question: 'message', review: 'message', approval: 'dialog-question' })
+      ? { completed: 'bell', subagent: 'mute', question: 'bell', review: 'bell', approval: 'bell' }
+      : { completed: 'complete', subagent: 'mute', question: 'message', review: 'message', approval: 'dialog-question' })
     assert.deepEqual(state.fallback, ['completed'])
     assert.deepEqual(state.missing, [])
     assert.equal(state.selected.review, 'mute')
@@ -423,7 +465,7 @@ for (const platform of ['linux', 'win32']) {
     })
     const state = await (await request()).json()
     assert.deepEqual(state.systems, [])
-    assert.deepEqual(state.defaults, { completed: 'mute', question: 'mute', review: 'mute', approval: 'mute' })
+    assert.deepEqual(state.defaults, { completed: 'mute', subagent: 'mute', question: 'mute', review: 'mute', approval: 'mute' })
     assert.deepEqual(state.selected, state.defaults)
     listeners.get('session/event')(root, rootTurn)
     assert.equal(played.length, 0)

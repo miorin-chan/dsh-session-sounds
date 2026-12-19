@@ -1,5 +1,5 @@
 export const ENDPOINT = '/api/dsh-session-sounds'
-export const SCENES = ['completed', 'question', 'review', 'approval'] as const
+export const SCENES = ['completed', 'subagent', 'question', 'review', 'approval'] as const
 export type Scene = typeof SCENES[number]
 export type Defaults = Record<Scene, string>
 // A saved system name may come from a different computer. Only the Host's

@@ -45,7 +45,7 @@ test('the built client only requires React, and registers the scoped form and al
   }
 })
 
-const defaults = { completed: 'Blow', question: 'Submarine', review: 'Submarine', approval: 'Bottle' }
+const defaults = { completed: 'Blow', subagent: 'mute', question: 'Submarine', review: 'Submarine', approval: 'Bottle' }
 const settings = {
   defaults, systems: ['Blow', 'Submarine', 'Bottle'], wavOnly: false, missing: [], fallback: [],
   selected: { ...defaults, question: 'mute', review: 'Blow', approval: { id: 'a'.repeat(64), name: 'Bottle.wav' } },
@@ -123,7 +123,7 @@ test('reset is enabled only for a non-default sound while no changes are being s
     assert.ok(button)
     return /\bdisabled=/.test(button)
   }
-  assert.deepEqual(SCENES.map(scene => resetDisabled(scene)), [true, false, false, false])
+  assert.deepEqual(SCENES.map(scene => resetDisabled(scene)), [true, true, false, false, false])
   assert.equal(resetDisabled('review', { ...settings, selected: { ...defaults } }), true)
   assert.equal(resetDisabled('completed', { ...settings, fallback: ['completed'] }), true)
   assert.equal(resetDisabled('question', { ...settings, defaults: { ...defaults, question: 'mute' } }), true)
@@ -133,7 +133,7 @@ test('reset is enabled only for a non-default sound while no changes are being s
 test('chooser hides missing clips elsewhere, disables them in place and distinguishes namesakes', () => {
   const completed = { id: 'a'.repeat(64), name: 'ding.mp3' }
   const review = { id: 'b'.repeat(64), name: 'ding.mp3' }
-  const selected = { completed, question: completed, review, approval: 'mute' }
+  const selected = { completed, subagent: 'mute', question: completed, review, approval: 'mute' }
   const settings = { selected, missing: [] }
   assert.deepEqual(clipOptions(settings, 'approval', String), [
     { id: completed.id, disabled: false, text: 'ding.mp3 · completed / question' },
@@ -150,7 +150,9 @@ test('the panel accepts only local catalog names in selections and reset targets
     entryPoints: [fileURLToPath(new URL('../src/client/api.ts', import.meta.url))], write: false, bundle: true, format: 'esm',
   })
   const { requestSettings } = await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].contents).toString('base64')}`)
-  const defaults = { completed: 'Windows Notify', question: 'Windows Ding', review: 'Windows Ding', approval: 'Windows Ding' }
+  const defaults = {
+    completed: 'Windows Notify', subagent: 'mute', question: 'Windows Ding', review: 'Windows Ding', approval: 'Windows Ding',
+  }
   const state = { selected: defaults, defaults, systems: ['Windows Ding', 'Windows Notify'], wavOnly: true, fallback: ['review'], missing: [] }
   let response = state
   t.mock.method(globalThis, 'fetch', async () => Response.json(response))

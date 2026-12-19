@@ -26,9 +26,17 @@ const sound = Schema.union([
 ])
 const field = (scene: Scene) => sound.default(audio?.defaults[scene] ?? 'mute').volatile()
 export const Config = Schema.object({
-  completed: field('completed'), question: field('question'), review: field('review'), approval: field('approval'),
+  completed: field('completed'), subagent: field('subagent'), question: field('question'),
+  review: field('review'), approval: field('approval'),
 })
 const ATTENTION_DELAY_MS = 250
+
+const SUBAGENT_SOURCES = new Set(['agent-message', 'subagent-settled'])
+
+function sourceKind(source: unknown): string | undefined {
+  if (typeof source !== 'object' || source === null || !('kind' in source)) return undefined
+  return typeof source.kind === 'string' ? source.kind : undefined
+}
 
 function questionScene(request: AskUserQuestionRequestEvent): Scene {
   if (request.questions.some(item => item.intent?.kind === 'approval')) return 'approval'
@@ -70,6 +78,7 @@ export function apply(ctx: Context, config: ReturnType<typeof Config> = Config({
   })
 
   const timers = new Set<ReturnType<typeof setTimeout>>()
+  const turns = new WeakMap<object, { user: boolean; subagent: boolean }>()
 
   function play(scene: Scene) {
     const path = pathFor(scene)
@@ -102,10 +111,31 @@ export function apply(ctx: Context, config: ReturnType<typeof Config> = Config({
   }, 'session sounds: native playback')
 
   ctx.on('session/event', (session, event) => {
-    if (event.type === 'turn/end' && event.data.reason.kind === 'completed'
-      && session.header.origin !== 'subagent') {
-      play('completed')
+    if (event.type === 'turn/start') {
+      turns.set(session, { user: false, subagent: false })
+      return
     }
+    if (event.type === 'user/message') {
+      const state = turns.get(session)
+      if (state) {
+        const kind = sourceKind(event.data.source)
+        if (kind === 'user') state.user = true
+        if (kind !== undefined && SUBAGENT_SOURCES.has(kind)) state.subagent = true
+      }
+      return
+    }
+    if (event.type !== 'turn/end') return
+    const state = turns.get(session)
+    turns.delete(session)
+    if (event.data.reason.kind !== 'completed') return
+    if (session.header.origin === 'subagent') {
+      play('subagent')
+      return
+    }
+    // Child sessions already play the subagent alert; a parent turn started
+    // only by their messages must not sound like a new main-session reply.
+    if (state?.subagent && !state.user) return
+    play('completed')
   }, { global: true })
 
   const options = { global: true, prepend: true }

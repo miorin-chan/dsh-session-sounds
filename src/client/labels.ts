@@ -5,6 +5,7 @@ export const namespace = 'dsh-session-sounds'
 const en = {
   heading: 'Alert sounds',
   completed: 'Main session complete',
+  subagent: 'Subagent complete',
   question: 'Assistant question',
   review: 'Plan review',
   approval: 'Approval request',
@@ -42,6 +43,7 @@ export const labels = {
   zh: {
     heading: '提示音',
     completed: '主会话完成',
+    subagent: '子智能体完成',
     question: '助手提问',
     review: '计划审阅',
     approval: '请求审批',
@@ -74,6 +76,7 @@ export const labels = {
   ja: {
     heading: '通知音',
     completed: 'メインセッションの完了',
+    subagent: 'サブエージェントの完了',
     question: 'アシスタントからの質問',
     review: '計画のレビュー',
     approval: '承認リクエスト',
@@ -106,6 +109,7 @@ export const labels = {
   de: {
     heading: 'Hinweistöne',
     completed: 'Hauptsitzung abgeschlossen',
+    subagent: 'Unteragent abgeschlossen',
     question: 'Frage des Assistenten',
     review: 'Planprüfung',
     approval: 'Genehmigungsanfrage',
@@ -138,6 +142,7 @@ export const labels = {
   es: {
     heading: 'Sonidos de aviso',
     completed: 'Sesión principal completada',
+    subagent: 'Subagente completado',
     question: 'Pregunta del asistente',
     review: 'Revisión del plan',
     approval: 'Solicitud de aprobación',
@@ -170,6 +175,7 @@ export const labels = {
   fr: {
     heading: 'Sons d’alerte',
     completed: 'Session principale terminée',
+    subagent: 'Sous-agent terminé',
     question: 'Question de l’assistant',
     review: 'Examen du plan',
     approval: 'Demande d’approbation',
@@ -202,6 +208,7 @@ export const labels = {
   pt: {
     heading: 'Sons de alerta',
     completed: 'Sessão principal concluída',
+    subagent: 'Subagente concluído',
     question: 'Pergunta do assistente',
     review: 'Revisão do plano',
     approval: 'Solicitação de aprovação',
@@ -234,6 +241,7 @@ export const labels = {
   ru: {
     heading: 'Звуки уведомлений',
     completed: 'Основной сеанс завершён',
+    subagent: 'Субагент завершён',
     question: 'Вопрос ассистента',
     review: 'Проверка плана',
     approval: 'Запрос на подтверждение',

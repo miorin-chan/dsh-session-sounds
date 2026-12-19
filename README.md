@@ -16,12 +16,15 @@ click the **Session sounds** title in that bundle to expand its settings.
 | Alert | When it plays | macOS | Windows | Linux |
 | --- | --- | --- | --- | --- |
 | Main session complete | The main session finishes a reply successfully. | Blow | Windows Notify | complete |
+| Subagent complete | A subagent finishes a reply successfully. | Mute | Mute | Mute |
 | Assistant question | The assistant is waiting for your answer. | Submarine | Windows Ding | message |
 | Plan review | A plan is ready for you to review. | Submarine | Windows Ding | message |
 | Approval request | An action needs your approval. | Bottle | Windows User Account Control | dialog-question |
 
 Only requests still pending after 250 ms trigger the last three alerts.
-Subagent completions, cancellations, and errors stay silent.
+Subagent completions are muted by default; choose a sound for **Subagent complete** to hear them.
+Turns that start only to handle subagent messages stay silent instead of playing the main session alert.
+Cancellations and errors stay silent.
 
 Each row offers **Mute** and the system sounds available on the computer running Desktop.
 The table lists preferred defaults. If a preferred sound is missing, the plugin picks another local sound.
@@ -44,7 +47,7 @@ To import a new clip, choose the file yourself in the panel.
 
 ## Use your own sound
 
-Expand **Import audio** below the four alerts.
+Expand **Import audio** below the five alerts.
 Click the alert you want to change, then choose a file.
 Each file can be up to **5 MiB** and **5 seconds** long.
 On macOS, choose MP3, M4A, WAV, or AIFF (`.aiff` or `.aif`).

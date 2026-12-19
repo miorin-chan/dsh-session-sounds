@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Session sounds",
-    "description": "Choose system sounds or import your own for completed replies, questions, plan reviews, and approval requests in the desktop app.",
+    "description": "Choose system sounds or import your own for completed replies, subagent completions, questions, plan reviews, and approval requests in the desktop app.",
     "detail": "docs/DETAIL.md"
   }
 }

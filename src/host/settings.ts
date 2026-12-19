@@ -17,7 +17,8 @@ interface Options {
 export function createSettings({ directory, audio, read, pathFor, save, play }: Options) {
   const wavOnly = audio.platform !== 'darwin'
   const assigned = () => ({
-    completed: read('completed'), question: read('question'), review: read('review'), approval: read('approval'),
+    completed: read('completed'), subagent: read('subagent'), question: read('question'),
+    review: read('review'), approval: read('approval'),
   })
   function available(sound: Sound): boolean {
     return sound === 'mute' || !!soundPath(directory, audio, sound)

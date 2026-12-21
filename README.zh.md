@@ -3,7 +3,7 @@
 [English](README.md)
 
 主会话回复完成或助手需要你回应时，即使切到其他应用，也能听到提示音。
-适用于 macOS、Windows 和 Linux 上的 DeepSeek Harness 桌面版 0.3.0 系列（`>=0.3.0-alpha.1 <0.3.1-0`）。
+适用于 macOS、Windows 和 Linux 上的 DeepSeek Harness 桌面版。
 
 ## 设置提示音
 

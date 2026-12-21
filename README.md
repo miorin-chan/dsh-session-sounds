@@ -3,7 +3,7 @@
 [简体中文](README.zh.md)
 
 Hear when a reply is ready or the assistant needs your input, even while you’re in another app.
-Requires DeepSeek Harness Desktop 0.3.0 (`>=0.3.0-alpha.1 <0.3.1-0`) on macOS, Windows, or Linux.
+Requires DeepSeek Harness Desktop on macOS, Windows, or Linux.
 
 ## Set up alerts
 

@@ -5,6 +5,7 @@
     {
       "id": "enabled",
       "control": "switch",
+      "group": "@miorin/dsh-atlas-profile#notify",
       "title": {
         "de": "Sitzungstöne",
         "en": "Session sounds",

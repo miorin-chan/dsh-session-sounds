@@ -10,8 +10,7 @@ Requires DeepSeek Harness Desktop on macOS, Windows, or Linux.
 To install from source, run `pnpm install --frozen-lockfile` in this directory to build the plugin.
 Choose this directory under **Plugins → Add plugin** and enable **Session sounds**.
 
-Open **Plugins → Session sounds**. If you installed this version through **Session Modular Improvement Plan**,
-click the **Session sounds** title in that bundle to expand its settings.
+Open the **Plugins → Session sounds** detail page.
 
 | Alert | When it plays | macOS | Windows | Linux |
 | --- | --- | --- | --- | --- |

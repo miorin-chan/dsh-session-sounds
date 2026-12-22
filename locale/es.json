@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Sonidos de sesión",
-    "description": "En la aplicación de escritorio, elige sonidos del sistema o importa los tuyos para las respuestas completadas, los subagentes terminados, las preguntas, las revisiones de planes y las solicitudes de aprobación."
+    "description": "En la aplicación de escritorio, emite un sonido cuando termina una respuesta o el agente le necesita. Elija sonidos del sistema o importe los suyos."
   }
 }

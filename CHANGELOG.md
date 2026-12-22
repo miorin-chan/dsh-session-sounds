@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.6 — 2026-12-22
+
+- Add an optional subagent completion alert, expose the native switch to Atlas, unify third-party notices,
+  and align localized copy.
+
 ## 0.1.5 — 2026-12-19
 
 - Customize per-alert session notifications with system sounds or local audio clips and per-platform defaults.

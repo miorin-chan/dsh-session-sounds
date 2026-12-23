@@ -13,7 +13,7 @@ const sceneSounds = {
 export function soundTool(settings: Settings): ToolDefinition {
   return {
     name: 'session_sounds', host: 'independent',
-    description: 'List, preview, or set desktop alerts for this profile. Import new clips in Session sounds.',
+    description: 'List, preview, or set this profile’s alerts, which play on the computer running DSH. Import new clips in Session sounds.',
     parameters: {
       type: 'object', additionalProperties: false, required: ['action'],
       properties: {

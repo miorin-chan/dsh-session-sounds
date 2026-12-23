@@ -53,7 +53,7 @@ function systemFixtures(t, platform, player, files) {
   return mapped
 }
 
-async function activate(t, { platform = 'darwin', profile = 'desktop', overrides = {}, rejectSave = false,
+async function activate(t, { platform = 'darwin', profile = 'desktop', electron = '44.7.0', overrides = {}, rejectSave = false,
   player = '/usr/bin/afplay', files = platform === 'darwin' && mac.skip ? {
     '/System/Library/Sounds': ['Blow.aiff', 'Submarine.aiff', 'Bottle.aiff', 'Basso.aiff', 'Tink.aiff', 'Pop.aiff'],
   } : undefined,
@@ -65,8 +65,7 @@ async function activate(t, { platform = 'darwin', profile = 'desktop', overrides
     [process.versions, 'electron', Object.getOwnPropertyDescriptor(process.versions, 'electron')],
   ]
   Object.defineProperty(process, 'platform', { value: platform })
-  // The bundled CLI runs Web profiles on Electron too.
-  Object.defineProperty(process.versions, 'electron', { value: '44.7.0', configurable: true })
+  Object.defineProperty(process.versions, 'electron', { value: electron || undefined, configurable: true })
   const systemRoot = process.env.SystemRoot
   if (platform === 'win32') process.env.SystemRoot = 'C:\\Windows'
   t.after(() => {
@@ -103,7 +102,7 @@ async function activate(t, { platform = 'darwin', profile = 'desktop', overrides
   const fields = Object.fromEntries(SCENES.map(scene => [scene, { get: () => saved[scene] ?? defaults[scene].get() }]))
   let route, tool
   const ctx = {
-    profileContext: profile ? { name: profile, dir } : undefined,
+    profileContext: { name: profile, dir },
     settings: {
       configure(options) { assert.equal(options.auto, false); return () => {} },
       async update(ns, patch) {
@@ -149,15 +148,22 @@ test('unknown desktop systems have no audio hooks or tool', async t => {
   assert.deepEqual(await (await request()).json(), { error: 'unsupported' })
 })
 
-for (const platform of ['darwin', 'linux', 'win32']) {
-  for (const profile of ['web', '']) {
-    test(`${platform} host with ${profile || 'no'} profile stays silent on the bundled Electron runtime`, async t => {
-      const { listeners, request, command, tool, played } = await activate(t, { platform, profile })
-      assert.equal(listeners.size, 0)
-      assert.equal(tool, undefined)
-      assert.deepEqual(await (await request()).json(), { error: 'unsupported' })
-      assert.deepEqual(await (await command({ action: 'preview', scene: 'completed' })).json(), { error: 'unsupported' })
+const webHosts = [
+  { platform: 'darwin', sound: '/System/Library/Sounds/Blow.aiff' },
+  { platform: 'linux', player: '/usr/bin/paplay', files: { [stereo]: ['complete.oga'] }, sound: `${stereo}/complete.oga` },
+  { platform: 'win32', player: windows, files: { [media]: ['Windows Notify.wav'] }, sound: `${media}\\Windows Notify.wav` },
+]
+for (const { sound, ...host } of webHosts) {
+  // The CLI bundled with Desktop runs on Electron. A separately installed CLI runs on Node.
+  for (const electron of ['44.7.0', '']) {
+    test(`${host.platform} Web host on ${electron ? 'Electron' : 'Node'} alerts and offers settings like Desktop`, async t => {
+      const { listeners, request, tool, played } = await activate(t, { ...host, electron, profile: 'web' })
+      assert.ok(tool)
+      assert.equal((await (await request()).json()).error, undefined)
+      listeners.get('session/event')(root, { type: 'turn/end', data: { reason: { kind: 'aborted' } } })
       assert.equal(played.length, 0)
+      listeners.get('session/event')(root, rootTurn)
+      assert.deepEqual(played.map(player => player.sound), [sound])
     })
   }
 }

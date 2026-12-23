@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Keep the Web version silent on the computer that runs it, even when it uses the runtime bundled with Desktop.
+- Play alerts on the computer running DSH for the Web version as well as Desktop, whichever runtime starts it.
 
 ## 0.1.6 — 2026-12-22
 

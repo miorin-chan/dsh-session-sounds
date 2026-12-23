@@ -3,7 +3,8 @@
 [简体中文](README.zh.md)
 
 Hear when a reply is ready or the assistant needs your input, even while you’re in another app.
-Requires DeepSeek Harness Desktop on macOS, Windows, or Linux.
+Alerts play on the computer running DeepSeek Harness on macOS, Windows, or Linux.
+This applies to both Desktop and the Web version.
 
 ## Set up alerts
 
@@ -25,7 +26,7 @@ Subagent completions are muted by default; choose a sound for **Subagent complet
 Turns that start only to handle subagent messages stay silent instead of playing the main session alert.
 Cancellations and errors stay silent.
 
-Each row offers **Mute** and the system sounds available on the computer running Desktop.
+Each row offers **Mute** and the system sounds available on the computer running DSH.
 The table lists preferred defaults. If a preferred sound is missing, the plugin picks another local sound.
 If no compatible system sounds are available, the default is **Mute** and you can still import a clip.
 Moving a profile to another system keeps saved choices and uses local defaults for unavailable system sounds.
@@ -38,8 +39,9 @@ Adjust the system volume or disable the plugin to mute all alerts.
 
 Windows uses Windows PowerShell to play WAV files from the system Media folder.
 Linux uses `pw-play` or `paplay` for Ogg and WAV files from installed sound themes, or `aplay` for WAV only.
-After installing a player, restart Desktop.
-The Web version stays silent, including on the computer that runs it.
+After installing a player, restart DSH.
+If you open the Web version on a phone or another device, alerts still play on the computer running DSH,
+not on that device.
 
 If the assistant has access to `session_sounds`, you can ask it to list, preview, or change sounds for this profile.
 To import a new clip, choose the file yourself in the panel.

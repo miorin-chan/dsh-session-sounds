@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Session sounds",
-    "description": "In the desktop app, plays a sound when a reply is done or the agent needs you. Choose system sounds or import your own.",
+    "description": "Plays a sound on the computer running DSH when a reply is done or the agent needs you. Choose system sounds or import your own.",
     "detail": "docs/DETAIL.md"
   }
 }

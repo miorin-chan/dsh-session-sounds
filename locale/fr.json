@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Sons de session",
-    "description": "Dans l’application de bureau, joue un son quand une réponse est terminée ou que l’agent a besoin de vous. Choisissez un son système ou importez le vôtre."
+    "description": "Joue un son sur l’ordinateur qui exécute DSH quand une réponse est terminée ou que l’agent a besoin de vous. Choisissez un son système ou importez le vôtre."
   }
 }

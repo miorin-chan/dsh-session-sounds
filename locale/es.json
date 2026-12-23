@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Sonidos de sesión",
-    "description": "En la aplicación de escritorio, emite un sonido cuando termina una respuesta o el agente le necesita. Elija sonidos del sistema o importe los suyos."
+    "description": "Emite un sonido en el equipo que ejecuta DSH cuando termina una respuesta o el agente le necesita. Elija sonidos del sistema o importe los suyos."
   }
 }

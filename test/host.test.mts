@@ -53,7 +53,7 @@ function systemFixtures(t, platform, player, files) {
   return mapped
 }
 
-async function activate(t, { platform = 'darwin', electron = '44.7.0', overrides = {}, rejectSave = false,
+async function activate(t, { platform = 'darwin', profile = 'desktop', overrides = {}, rejectSave = false,
   player = '/usr/bin/afplay', files = platform === 'darwin' && mac.skip ? {
     '/System/Library/Sounds': ['Blow.aiff', 'Submarine.aiff', 'Bottle.aiff', 'Basso.aiff', 'Tink.aiff', 'Pop.aiff'],
   } : undefined,
@@ -65,7 +65,8 @@ async function activate(t, { platform = 'darwin', electron = '44.7.0', overrides
     [process.versions, 'electron', Object.getOwnPropertyDescriptor(process.versions, 'electron')],
   ]
   Object.defineProperty(process, 'platform', { value: platform })
-  Object.defineProperty(process.versions, 'electron', { value: electron || undefined, configurable: true })
+  // The bundled CLI runs Web profiles on Electron too.
+  Object.defineProperty(process.versions, 'electron', { value: '44.7.0', configurable: true })
   const systemRoot = process.env.SystemRoot
   if (platform === 'win32') process.env.SystemRoot = 'C:\\Windows'
   t.after(() => {
@@ -102,7 +103,7 @@ async function activate(t, { platform = 'darwin', electron = '44.7.0', overrides
   const fields = Object.fromEntries(SCENES.map(scene => [scene, { get: () => saved[scene] ?? defaults[scene].get() }]))
   let route, tool
   const ctx = {
-    profileContext: { dir },
+    profileContext: profile ? { name: profile, dir } : undefined,
     settings: {
       configure(options) { assert.equal(options.auto, false); return () => {} },
       async update(ns, patch) {
@@ -149,12 +150,16 @@ test('unknown desktop systems have no audio hooks or tool', async t => {
 })
 
 for (const platform of ['darwin', 'linux', 'win32']) {
-  test(`ordinary ${platform} Node stays silent`, async t => {
-    const { listeners, request, tool } = await activate(t, { platform, electron: '' })
-    assert.equal(listeners.size, 0)
-    assert.equal(tool, undefined)
-    assert.deepEqual(await (await request()).json(), { error: 'unsupported' })
-  })
+  for (const profile of ['web', '']) {
+    test(`${platform} host with ${profile || 'no'} profile stays silent on the bundled Electron runtime`, async t => {
+      const { listeners, request, command, tool, played } = await activate(t, { platform, profile })
+      assert.equal(listeners.size, 0)
+      assert.equal(tool, undefined)
+      assert.deepEqual(await (await request()).json(), { error: 'unsupported' })
+      assert.deepEqual(await (await command({ action: 'preview', scene: 'completed' })).json(), { error: 'unsupported' })
+      assert.equal(played.length, 0)
+    })
+  }
 }
 
 test('plays Blow on top-level completion and coalesces concurrent playback', async t => {

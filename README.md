@@ -39,7 +39,7 @@ Adjust the system volume or disable the plugin to mute all alerts.
 Windows uses Windows PowerShell to play WAV files from the system Media folder.
 Linux uses `pw-play` or `paplay` for Ogg and WAV files from installed sound themes, or `aplay` for WAV only.
 After installing a player, restart Desktop.
-Web-only sessions stay silent.
+The Web version stays silent, including on the computer that runs it.
 
 If the assistant has access to `session_sounds`, you can ask it to list, preview, or change sounds for this profile.
 To import a new clip, choose the file yourself in the panel.

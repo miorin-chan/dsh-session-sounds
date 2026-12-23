@@ -1,6 +1,6 @@
 import {
   MAX_BYTES, SCENES, clips, isScene, soundId,
-  type Scene, type Sound, type SoundSettings,
+  type Scene, type Sound, type SoundErrorCode, type SoundSettings,
 } from '../lib/sounds.js'
 import { SoundError, forgetClip, importClip, soundPath } from './audio.js'
 import type { DesktopAudio } from './system.js'
@@ -107,15 +107,12 @@ async function readBytes(request: Request, limit: number): Promise<Buffer> {
 
 export type Settings = ReturnType<typeof createSettings>
 
-export async function respond(request: Request, settings: Settings | undefined, lifetime: AbortSignal): Promise<Response> {
+export async function respond(request: Request, settings: Settings | SoundErrorCode, lifetime: AbortSignal): Promise<Response> {
   const headers = { 'Cache-Control': 'no-store' }
   const signal = AbortSignal.any([request.signal, lifetime])
   try {
     request.signal.throwIfAborted()
-    if (!settings) {
-      const desktop = process.versions.electron && ['win32', 'linux'].includes(process.platform)
-      throw new SoundError(desktop ? 'noPlayer' : 'unsupported')
-    }
+    if (typeof settings === 'string') throw new SoundError(settings)
     const type = request.headers.get('content-type')?.split(';')[0]
     if (request.method === 'POST' && type === 'application/octet-stream') {
       const scene = request.headers.get('x-sound-scene')

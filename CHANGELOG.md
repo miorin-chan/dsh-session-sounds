@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Keep the Web version silent on the computer that runs it, even when it uses the runtime bundled with Desktop.
+
 ## 0.1.6 — 2026-12-22
 
 - Add an optional subagent completion alert, expose the native switch to Atlas, unify third-party notices,

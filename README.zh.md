@@ -37,7 +37,7 @@
 
 Windows 使用系统自带的 Windows PowerShell 播放系统 Media 目录中的 WAV 文件。
 Linux 使用 `pw-play` 或 `paplay` 播放系统声音主题中的 Ogg 和 WAV 文件，只有 `aplay` 时仅列出 WAV。
-安装播放器后请重启桌面版。独立运行的 Web 版保持静默。
+安装播放器后请重启桌面版。Web 版保持静默，运行它的电脑也不会响。
 
 如果助手可以使用 `session_sounds` 工具，你也可以请它查看、试听或更换当前配置的提示音。
 导入新音频时，需要你在面板中选择文件。

@@ -14,17 +14,18 @@ import { createSettings, respond } from './settings.js'
 import { desktopAudio } from './system.js'
 import { soundTool } from './tool.js'
 
-// ProfileContext.dir from @deepseek-ai/dsh-app-boot 0.3.0-rc.4, src/profile-context.ts.
+// ProfileContext.name and dir from @deepseek-ai/dsh-app-boot 0.3.0-rc.4, src/profile-context.ts.
 declare module '@deepseek-ai/cordis' {
-  interface Context { profileContext: { readonly dir: string } }
+  interface Context { profileContext: { readonly name: string; readonly dir: string } }
 }
 
-const audio = process.versions.electron ? desktopAudio(process.platform) : undefined
+// Config defaults are fixed at module load, before the profile is known.
+const localAudio = desktopAudio(process.platform)
 const sound = Schema.union([
   Schema.const('mute'), Schema.string().pattern(SYSTEM_NAME),
   Schema.object({ id: Schema.string().pattern(CLIP_ID).required(), name: Schema.string().pattern(FILE_NAME).required() }),
 ])
-const field = (scene: Scene) => sound.default(audio?.defaults[scene] ?? 'mute').volatile()
+const field = (scene: Scene) => sound.default(localAudio?.defaults[scene] ?? 'mute').volatile()
 export const Config = Schema.object({
   completed: field('completed'), subagent: field('subagent'), question: field('question'),
   review: field('review'), approval: field('approval'),
@@ -45,8 +46,12 @@ function questionScene(request: AskUserQuestionRequestEvent): Scene {
 }
 
 export function apply(ctx: Context, config: ReturnType<typeof Config> = Config({})): void {
-  const player = audio && createPlayer(audio)
   const profile = ctx.get('profileContext')
+  // The bundled CLI runs every profile on Electron, so process.versions cannot identify Desktop.
+  // DSH reserves this profile name for the app. Other hosts may serve a remote browser.
+  const desktop = profile?.name === 'desktop'
+  const audio = desktop ? localAudio : undefined
+  const player = audio && createPlayer(audio)
   const directory = profile ? join(profile.dir, 'dsh-session-sounds') : ''
   const read = (scene: Scene): Sound => config[scene].get()
   const pathFor = (scene: Scene) => audio && soundPath(directory, audio, audio.resolve(scene, read(scene)))
@@ -59,6 +64,7 @@ export function apply(ctx: Context, config: ReturnType<typeof Config> = Config({
       else await service.update('dsh-session-sounds', { [scene]: value })
     },
   }) : undefined
+  const unavailable = desktop && ['win32', 'linux'].includes(process.platform) ? 'noPlayer' : 'unsupported'
   ctx.inject(['settings'], scope => {
     scope.effect(() => scope.settings.configure({ auto: false }, ctx.fiber))
   })
@@ -67,7 +73,7 @@ export function apply(ctx: Context, config: ReturnType<typeof Config> = Config({
       const lifetime = new AbortController()
       const unregister = scope.connection.fetch.register({
         path: ENDPOINT, methods: ['GET', 'POST'], requestBody: 'streaming',
-        fetch: request => respond(request, settings, lifetime.signal),
+        fetch: request => respond(request, settings ?? unavailable, lifetime.signal),
       })
       return () => { lifetime.abort(); return unregister() }
     }, 'session sounds: preferences')

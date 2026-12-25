@@ -3,7 +3,7 @@
 - [产品设计](../DESIGN.md)说明用户问题、目标体验、边界与成功标准。
 - [中文使用说明](../README.zh.md) · [English guide](../README.md)
 - [中文插件详情](DETAIL.zh.md) · [English plugin details](DETAIL.md)
-- 开发约定见 [AGENTS.md](../AGENTS.md) 与 [AGENTS.local.md](../AGENTS.local.md)。
+- 开发约定见 [AGENTS.md](../AGENTS.md)。
 
 ## 构建与检查
 
@@ -16,7 +16,7 @@
 
 - 运行 `node --check index.js` 和 `node --check client.js` 检查两个入口的语法。
 - 用 `npm pack --dry-run --json` 确认发布清单包含 `index.js`、`client.js`、`lib/` 下的运行模块、八语元数据与中英文详情。
-- 用 `docs/scripts/reflow md --check README.md README.zh.md DESIGN.md AGENTS.local.md docs/` 检查文档排版。
+- 用 `docs/scripts/reflow md --check README.md README.zh.md DESIGN.md AGENTS.md docs/` 检查文档排版。
 - 在工作区根目录运行 `node tools/new-dsh-plugin/cli.mts --check plugins/dsh-session-sounds` 校验骨架。
 
 ## 验证提示音

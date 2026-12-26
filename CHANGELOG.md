@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.1.7 — 2026-12-26
 
+- Support the DSH 0.4.0 release line.
 - Play alerts on the computer running DSH for the Web version as well as Desktop, whichever runtime starts it.
 
 ## 0.1.6 — 2026-12-22

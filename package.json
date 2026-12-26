@@ -1,6 +1,6 @@
 {
   "name": "@miorin/dsh-session-sounds",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "license": "MIT",
   "description": "Choose a system sound, a local audio clip, or silence for completed replies, questions, plan reviews, and approvals.",
   "type": "module",

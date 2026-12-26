@@ -1,3 +1,4 @@
+import { resolveTransportFetch } from '@miorin/dsh-http-bridge/client'
 import {
   ENDPOINT, ERRORS, FILE_NAME, MAX_BYTES, SCENES, SYSTEM_NAME, isScene, isClip,
   type Scene, type SoundSettings,
@@ -26,8 +27,7 @@ function isSettings(data: unknown): data is SoundSettings {
 
 export async function requestSettings(operation: Operation, signal: AbortSignal): Promise<SoundSettings> {
   // The desktop carrier authenticates requests when the page has a static origin.
-  const carrier = (globalThis as { __DSH_TRANSPORT__?: { fetch?: typeof fetch } }).__DSH_TRANSPORT__
-  const send = carrier?.fetch ?? globalThis.fetch.bind(globalThis)
+  const send = resolveTransportFetch()
   const init: RequestInit = { signal, cache: 'no-store', credentials: 'same-origin' }
   if (operation.action === 'import') {
     const { file, scene } = operation

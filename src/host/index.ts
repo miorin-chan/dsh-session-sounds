@@ -8,6 +8,7 @@ import type { ApprovalRequestEvent } from '@deepseek-ai/dsh-user-approval/types'
 import type { AskUserQuestionRequestEvent } from '@deepseek-ai/dsh-user-questions/types'
 // @deepseek-ai/schemastery 3.20.1, src/index.ts (object, union, const, string), MIT.
 import Schema from '@deepseek-ai/schemastery'
+import { registerFetchRoute } from '@miorin/dsh-http-bridge/host'
 import { CLIP_ID, ENDPOINT, FILE_NAME, SYSTEM_NAME, type Scene, type Sound } from '../lib/sounds.js'
 import { createPlayer, soundPath } from './audio.js'
 import { createSettings, respond } from './settings.js'
@@ -65,14 +66,13 @@ export function apply(ctx: Context, config: ReturnType<typeof Config> = Config({
     scope.effect(() => scope.settings.configure({ auto: false }, ctx.fiber))
   })
   ctx.inject(['connection'], scope => {
-    scope.effect(() => {
-      const lifetime = new AbortController()
-      const unregister = scope.connection.fetch.register({
-        path: ENDPOINT, methods: ['GET', 'POST'], requestBody: 'streaming',
-        fetch: request => respond(request, settings ?? unavailable, lifetime.signal),
-      })
-      return () => { lifetime.abort(); return unregister() }
-    }, 'session sounds: preferences')
+    registerFetchRoute(scope, {
+      path: ENDPOINT,
+      methods: ['GET', 'POST'],
+      requestBody: 'streaming',
+      description: 'session sounds: preferences',
+      handle: (request, { signal }) => respond(request, settings ?? unavailable, signal),
+    })
   })
   if (!player) return
   if (settings) ctx.inject(['tools'], scope => {

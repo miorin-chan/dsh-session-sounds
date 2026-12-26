@@ -1,48 +1,38 @@
 import assert from 'node:assert/strict'
-import { createRequire } from 'node:module'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import {
+  assertEightLocaleParity,
+  createTestContext,
+  loadClientBundle,
+} from '@miorin/dsh-plugin-test-kit'
 import { build } from 'esbuild'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { SCENES, clipOptions } from '../lib/sounds.js'
 
-async function loadClient() {
-  const require = createRequire(import.meta.url)
-  let entry
-  globalThis.window = { __ModuleLoader__: { load(value) { entry = value } } }
-  try {
-    await import('../client.js')
-  } finally {
-    delete globalThis.window
-  }
-  assert.equal(entry.id, '@miorin/dsh-session-sounds')
-  return entry.factory(name => {
-    assert.ok(['react', 'react/jsx-runtime'].includes(name))
-    return require(name)
-  })
-}
+const bundle = loadClientBundle(new URL('../client.js', import.meta.url), {
+  expectedId: '@miorin/dsh-session-sounds',
+})
+const plugin = bundle.plugin
 
-const plugin = await loadClient()
-
-test('the built client only requires React, and registers the scoped form and all locale keys', () => {
-  let slot, labels
-  plugin.apply({
-    effect: setup => setup(),
-    locale: { register(ns, data) { assert.equal(ns, 'dsh-session-sounds'); labels = data } },
-    slots: {
-      inject(name, setup) { assert.equal(name, 'plugins.bundle.config'); setup() },
-      register(options, component) { assert.equal(typeof component, 'function'); slot = options },
-    },
-  })
-  assert.deepEqual(slot, { name: 'plugins.bundle.config', key: '@miorin/dsh-session-sounds', locale: 'dsh-session-sounds' })
-  assert.deepEqual(Object.keys(labels).sort(), ['de', 'en', 'es', 'fr', 'ja', 'pt', 'ru', 'zh'])
+test('the built client only requires React, and registers the scoped form and all locale keys', async () => {
+  assert.ok(bundle.requiredModules.every(name => name === 'react' || name === 'react/jsx-runtime'))
+  const ctx = createTestContext()
+  plugin.apply(ctx)
+  const entry = ctx.slots.require('plugins.bundle.config')
+  assert.equal(typeof entry.component, 'function')
+  assert.deepEqual(entry.options, { name: 'plugins.bundle.config', key: '@miorin/dsh-session-sounds', locale: 'dsh-session-sounds' })
+  assert.equal(ctx.slots.size, 1)
+  const labels = ctx.locale.getNamespace('dsh-session-sounds')
+  assertEightLocaleParity(labels)
   for (const messages of Object.values(labels)) {
-    assert.deepEqual(Object.keys(messages).sort(), Object.keys(labels.en).sort())
     for (const key of [...SCENES, 'stop', 'retention', 'importFile', 'importFor', 'preview', 'mute', 'reset', 'fallback', 'empty', 'noPlayer', 'wavHint']) {
       assert.ok(messages[key])
     }
   }
+  await ctx.dispose()
+  ctx.assertClean()
 })
 
 const defaults = { completed: 'Blow', subagent: 'mute', question: 'Submarine', review: 'Submarine', approval: 'Bottle' }

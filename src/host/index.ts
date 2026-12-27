@@ -9,6 +9,7 @@ import type { AskUserQuestionRequestEvent } from '@deepseek-ai/dsh-user-question
 // @deepseek-ai/schemastery 3.20.1, src/index.ts (object, union, const, string), MIT.
 import Schema from '@deepseek-ai/schemastery'
 import { registerFetchRoute } from '@miorin/dsh-http-bridge/host'
+import { disableAutoSettingsForm } from '@miorin/dsh-plugin-knobs-ui/host'
 import { CLIP_ID, ENDPOINT, FILE_NAME, SYSTEM_NAME, type Scene, type Sound } from '../lib/sounds.js'
 import { createPlayer, soundPath } from './audio.js'
 import { createSettings, respond } from './settings.js'
@@ -62,9 +63,7 @@ export function apply(ctx: Context, config: ReturnType<typeof Config> = Config({
     },
   }) : undefined
   const unavailable = !audio && ['win32', 'linux'].includes(process.platform) ? 'noPlayer' : 'unsupported'
-  ctx.inject(['settings'], scope => {
-    scope.effect(() => scope.settings.configure({ auto: false }, ctx.fiber))
-  })
+  disableAutoSettingsForm(ctx)
   ctx.inject(['connection'], scope => {
     registerFetchRoute(scope, {
       path: ENDPOINT,

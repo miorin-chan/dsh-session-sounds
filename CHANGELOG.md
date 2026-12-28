@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Use the native DSH icon for the reset buttons.
+
 ## 0.1.7 — 2026-12-26
 
 - Support the DSH 0.4.0 release line.

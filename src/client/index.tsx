@@ -3,6 +3,7 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import type { PluginConfigViewProps } from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
+import { IconRefreshOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { KnobRow, KnobsPanel, KNOBS_LINK_BUTTON_CLASS as button } from '@miorin/dsh-plugin-knobs-ui'
 import { clipOptions, clips, ERRORS, SCENES, soundId, type Scene, type SoundSettings } from '../lib/sounds.js'
@@ -79,9 +80,7 @@ export function SoundRow({ scene, settings, pending, error, perform, t }: Contro
           </div>
           <button type="button" className={button} aria-label={`${t(scene)} · ${reset}`} title={reset}
             disabled={saving || selected === defaultSound} onClick={() => perform({ action: 'set', scene, sound: 'default' })}>
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M3 4v5h5M3.4 8a7 7 0 1 1 .8 6" />
-            </svg>
+            <IconRefreshOutlineRegular />
           </button>
         </div>
       }

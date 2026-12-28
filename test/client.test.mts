@@ -16,8 +16,8 @@ const bundle = loadClientBundle(new URL('../client.js', import.meta.url), {
 })
 const plugin = bundle.plugin
 
-test('the built client only requires React, and registers the scoped form and all locale keys', async () => {
-  assert.ok(bundle.requiredModules.every(name => name === 'react' || name === 'react/jsx-runtime'))
+test('the built client only requires React and native primitives, and registers the scoped form and all locale keys', async () => {
+  assert.ok(bundle.requiredModules.every(name => ['react', 'react/jsx-runtime', '@deepseek-ai/dsh-client-ui-primitives'].includes(name)))
   const ctx = createTestContext()
   plugin.apply(ctx)
   const entry = ctx.slots.require('plugins.bundle.config')

@@ -1,6 +1,6 @@
 {
   "name": "@miorin/dsh-session-sounds",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "license": "MIT",
   "description": "Choose a system sound, a local audio clip, or silence for completed replies, questions, plan reviews, and approvals.",
   "type": "module",
@@ -82,7 +82,7 @@
     "@deepseek-ai/dsh-user-questions": "0.4.0-rc.1",
     "@deepseek-ai/schemastery": "3.21.0",
     "@miorin/dsh-http-bridge": "0.1.0",
-    "@miorin/dsh-plugin-knobs-ui": "link:../../packages/dsh-plugin-knobs-ui",
+    "@miorin/dsh-plugin-knobs-ui": "0.1.5",
     "@miorin/dsh-plugin-test-kit": "0.1.1",
     "@types/node": "22.20.5",
     "@types/react": "19.3.3",

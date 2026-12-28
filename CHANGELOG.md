@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.1.8 — 2026-12-28
 
 - Use the native DSH icon for the reset buttons.
+- Route sound settings and clip imports through the shared HTTP bridge.
 
 ## 0.1.7 — 2026-12-26
 

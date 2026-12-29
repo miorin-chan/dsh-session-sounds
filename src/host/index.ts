@@ -11,6 +11,7 @@ import Schema from '@deepseek-ai/schemastery'
 import { registerFetchRoute } from '@miorin/dsh-http-bridge/host'
 import { disableAutoSettingsForm } from '@miorin/dsh-plugin-knobs-ui/host'
 import { CLIP_ID, ENDPOINT, FILE_NAME, SYSTEM_NAME, type Scene, type Sound } from '../lib/sounds.js'
+import { registerAcpAlerts } from './acp.js'
 import { createPlayer, soundPath } from './audio.js'
 import { createSettings, respond } from './settings.js'
 import { desktopAudio } from './system.js'
@@ -142,4 +143,5 @@ export function apply(ctx: Context, config: ReturnType<typeof Config> = Config({
   const options = { global: true, prepend: true }
   ctx.on('user-questions/request', (req, next) => onAttention(questionScene(req), req, next), options)
   ctx.on('approval/request', (req, next) => onAttention('approval', req, next), options)
+  registerAcpAlerts(ctx, ATTENTION_DELAY_MS, play)
 }

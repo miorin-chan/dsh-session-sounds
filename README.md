@@ -22,7 +22,10 @@ Open the **Plugins → Session sounds** detail page.
 | Approval request | An action needs your approval. | Bottle | Windows User Account Control | dialog-question |
 
 Only requests still pending after 250 ms trigger the last three alerts.
-Subagent completions are muted by default; choose a sound for **Subagent complete** to hear them.
+With **ACP agent profiles** enabled, questions and approvals in interactive ACP sessions use the same settings.
+Refreshing the page or reconnecting does not repeat an alert.
+
+Subagent completions are muted by default. Choose a sound for **Subagent complete** to hear them.
 Turns that start only to handle subagent messages stay silent instead of playing the main session alert.
 Cancellations and errors stay silent.
 

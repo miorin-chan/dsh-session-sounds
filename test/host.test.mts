@@ -53,7 +53,7 @@ function systemFixtures(t, platform, player, files) {
   return mapped
 }
 
-async function activate(t, { platform = 'darwin', profile = 'desktop', electron = '44.7.0', overrides = {}, rejectSave = false,
+async function activate(t, { platform = 'darwin', profile = 'desktop', electron = '44.7.0', overrides = {}, rejectSave = false, acpSessions = undefined,
   player = '/usr/bin/afplay', files = platform === 'darwin' && mac.skip ? {
     '/System/Library/Sounds': ['Blow.aiff', 'Submarine.aiff', 'Bottle.aiff', 'Basso.aiff', 'Tink.aiff', 'Pop.aiff'],
   } : undefined,
@@ -102,6 +102,7 @@ async function activate(t, { platform = 'darwin', profile = 'desktop', electron 
   const fields = Object.fromEntries(SCENES.map(scene => [scene, { get: () => saved[scene] ?? defaults[scene].get() }]))
   let route, tool
   const ctx = {
+    acpSessions,
     profileContext: { name: profile, dir },
     settings: {
       configure(options) { assert.equal(options.auto, false); return () => {} },
@@ -243,6 +244,107 @@ test('plays Submarine for questions and reviews, Bottle for approvals, and forwa
     response.resolve(reply)
     assert.equal(await result, reply)
   }
+})
+
+function acpFeed() {
+  const views = new Map()
+  const listeners = new Set<(change: object) => void>()
+  const publish = change => listeners.forEach(listener => listener(change))
+  return {
+    views, listeners,
+    listSummaries: () => [...views.values()],
+    getConversation: id => views.get(id),
+    subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener) },
+    update(id, pending) {
+      views.set(id, { id, live: true, cancelling: false, ...pending })
+      publish({ kind: 'conversation', id, immediate: true })
+    },
+    refresh() { publish({ kind: 'state', immediate: true }) },
+  }
+}
+
+test('ACP approvals and questions alert independently after 250 ms, once per request across refreshes', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] })
+  const acpSessions = acpFeed()
+  const { played, saved, dispose } = await activate(t, { acpSessions, overrides: { question: 'Tink' } })
+  const item = { requestId: 'same', at: Date.now() }
+  const pending = { pendingPermissions: [item], pendingQuestions: [item] }
+  acpSessions.update('a', pending)
+  t.mock.timers.tick(200)
+  acpSessions.update('a', pending)
+  acpSessions.refresh()
+  t.mock.timers.tick(49)
+  assert.equal(played.length, 0)
+  t.mock.timers.tick(1)
+  assert.deepEqual(played.map(p => p.sound).sort(), ['/System/Library/Sounds/Bottle.aiff', '/System/Library/Sounds/Tink.aiff'])
+  for (const sound of played) sound.done(null)
+  acpSessions.update('a', pending)
+  acpSessions.refresh()
+  t.mock.timers.tick(500)
+  assert.equal(played.length, 2)
+  saved.question = 'mute'
+  acpSessions.update('b', { pendingPermissions: [{ ...item, at: Date.now() }], pendingQuestions: [{ ...item, at: Date.now() }] })
+  t.mock.timers.tick(250)
+  assert.deepEqual(played.slice(2).map(p => p.sound), ['/System/Library/Sounds/Bottle.aiff'])
+  dispose()
+  assert.equal(acpSessions.listeners.size, 0)
+})
+
+test('ACP settlements, cancellation, slow archive notifications and unloading silence pending alerts', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] })
+  const acpSessions = acpFeed()
+  const { played, dispose } = await activate(t, { acpSessions })
+  const pending = { pendingPermissions: [{ requestId: 'p', at: Date.now() }], pendingQuestions: [{ requestId: 'q', at: Date.now() }] }
+  for (const id of ['settle', 'cancel', 'archive', 'handoff', 'release']) acpSessions.update(id, pending)
+  t.mock.timers.tick(249)
+  acpSessions.update('settle', {})
+  acpSessions.update('cancel', { ...pending, cancelling: true })
+  // ACP clears requests before awaiting shutdown and notifying subscribers.
+  acpSessions.views.delete('archive')
+  acpSessions.update('handoff', { ...pending, handoffPending: true })
+  acpSessions.update('release', { ...pending, released: true })
+  t.mock.timers.tick(1)
+  assert.equal(played.length, 0)
+  acpSessions.update('settle', { pendingPermissions: [{ requestId: 'replacement', at: Date.now() }] })
+  t.mock.timers.tick(250)
+  assert.deepEqual(played.map(p => p.sound), ['/System/Library/Sounds/Bottle.aiff'])
+  played[0].done(null)
+  acpSessions.update('new', { pendingQuestions: [{ requestId: 'new', at: Date.now() }] })
+  dispose()
+  t.mock.timers.tick(500)
+  assert.equal(played.length, 1)
+  assert.equal(acpSessions.listeners.size, 0)
+})
+
+test('a failed ACP deadline check stays silent without interrupting native requests', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] })
+  const acpSessions = acpFeed()
+  const { played, listeners, dispose } = await activate(t, { acpSessions })
+  const response = Promise.withResolvers()
+  const result = listeners.get(questions)({ questions: [{}] }, () => response.promise)
+  acpSessions.update('a', { pendingPermissions: [{ requestId: 'p', at: Date.now() }] })
+  acpSessions.getConversation = () => { throw new Error('companion unavailable') }
+  t.mock.timers.tick(250)
+  assert.deepEqual(played.map(p => p.sound), ['/System/Library/Sounds/Submarine.aiff'])
+  response.resolve('answered')
+  assert.equal(await result, 'answered')
+  dispose()
+})
+
+test('reconnecting to ACP preserves the pending deadline without replaying earlier alerts', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000 })
+  const acpSessions = acpFeed()
+  acpSessions.update('a', { pendingPermissions: [{ requestId: 'old', at: 300 }], pendingQuestions: [{ requestId: 'new', at: 900 }] })
+  const { played, dispose } = await activate(t, { acpSessions })
+  acpSessions.refresh()
+  t.mock.timers.tick(149)
+  assert.equal(played.length, 0)
+  t.mock.timers.tick(1)
+  assert.deepEqual(played.map(p => p.sound), ['/System/Library/Sounds/Submarine.aiff'])
+  played[0].done(null)
+  t.mock.timers.tick(500)
+  assert.equal(played.length, 1)
+  dispose()
 })
 
 test('quickly settled and aborted requests stay silent, and unload cancels pending audio', async t => {

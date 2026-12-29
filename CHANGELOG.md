@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.9 — 2026-12-29
+
+- Alert once for pending acp approvals and questions.
+
 ## 0.1.8 — 2026-12-28
 
 - Use the native DSH icon for the reset buttons.

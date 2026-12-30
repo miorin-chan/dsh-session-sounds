@@ -48,7 +48,9 @@ function questionScene(request: AskUserQuestionRequestEvent): Scene {
   return 'question'
 }
 
-export function apply(ctx: Context, config: ReturnType<typeof Config> = Config({})): void {
+type PluginContext = Pick<Context, 'get' | 'inject' | 'fiber' | 'effect' | 'on'>
+
+export function apply(ctx: PluginContext, config: ReturnType<typeof Config> = Config({})): void {
   const player = audio && createPlayer(audio)
   const profile = ctx.get('profileContext')
   const directory = profile ? join(profile.dir, 'dsh-session-sounds') : ''
@@ -65,7 +67,7 @@ export function apply(ctx: Context, config: ReturnType<typeof Config> = Config({
   }) : undefined
   const unavailable = !audio && ['win32', 'linux'].includes(process.platform) ? 'noPlayer' : 'unsupported'
   disableAutoSettingsForm(ctx)
-  ctx.inject(['connection'], scope => {
+  ctx.inject(['connection'], (scope: Pick<Context, 'connection' | 'effect'>) => {
     registerFetchRoute(scope, {
       path: ENDPOINT,
       methods: ['GET', 'POST'],
@@ -75,7 +77,7 @@ export function apply(ctx: Context, config: ReturnType<typeof Config> = Config({
     })
   })
   if (!player) return
-  if (settings) ctx.inject(['tools'], scope => {
+  if (settings) ctx.inject(['tools'], (scope: Pick<Context, 'tools' | 'effect'>) => {
     scope.effect(() => scope.tools.register(soundTool(settings)), 'session sounds: tool')
   })
 

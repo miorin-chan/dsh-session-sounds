@@ -184,8 +184,10 @@ function SoundPreferences({ view, t }: PluginConfigViewProps & Localized) {
   return view === 'page' ? <SettingsPanel t={t} /> : null
 }
 
-export const inject = ['locale', 'slots']
-export function apply(ctx: Context) {
+export const inject = ['locale', 'slots'] satisfies (keyof Context)[]
+type PluginContext = Pick<Context, (typeof inject)[number] | 'effect'>
+
+export function apply(ctx: PluginContext) {
   ctx.effect(() => ctx.locale.register(namespace, labels), 'session sounds: labels')
   ctx.effect(() => ctx.slots.inject(SLOT, () => ctx.slots.register({
     name: SLOT, key: PACKAGE, locale: namespace,

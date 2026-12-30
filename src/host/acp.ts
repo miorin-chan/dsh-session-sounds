@@ -18,6 +18,8 @@ interface AcpSessions {
   subscribe(listener: (change: { kind: 'state' } | { kind: 'conversation'; id: string }) => void): () => void
 }
 
+type AcpScope = Pick<Context, 'effect'> & { readonly acpSessions?: AcpSessions }
+
 function pending(view: Summary | undefined) {
   const requests = new Map<string, { scene: Scene; at: number }>()
   if (!view?.live || view.released || view.handoffPending || view.cancelling) return requests
@@ -28,10 +30,11 @@ function pending(view: Summary | undefined) {
 }
 
 /** Observe ACP's own pending requests without dispatching native approval or question events. */
-export function registerAcpAlerts(ctx: Context, delay: number, play: (scene: Scene) => void) {
-  ctx.inject(['acpSessions'], scope => {
-    const service = (scope as Context & { readonly acpSessions: AcpSessions }).acpSessions
-    if (!service?.subscribe || !service.getConversation || !service.listSummaries) return
+export function registerAcpAlerts(ctx: Pick<Context, 'inject'>, delay: number, play: (scene: Scene) => void) {
+  ctx.inject(['acpSessions'], (scope: AcpScope) => {
+    const candidate = scope.acpSessions
+    if (!candidate?.subscribe || !candidate.getConversation || !candidate.listSummaries) return
+    const service = candidate
     scope.effect(() => {
       // Keep an entry after its timer fires until ACP removes that request.
       type Timers = Map<string, ReturnType<typeof setTimeout> | undefined>

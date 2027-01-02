@@ -15,7 +15,8 @@
 升级 DSH 后先执行 `node scripts/sync-types.mjs`，根据输出更新类型依赖，再重新构建和检查。
 
 - 运行 `node --check index.js` 和 `node --check client.js` 检查两个入口的语法。
-- 用 `npm pack --dry-run --json` 确认发布清单包含 `index.js`、`client.js`、`lib/` 下的运行模块、八语元数据与中英文详情。
+- 用 `pnpm pack --dry-run --json` 确认发布清单包含 `index.js`、`client.js`、`lib/` 下的运行模块、
+  八语元数据与中英文详情。
 - 用 `docs/scripts/reflow md --check README.md README.zh.md DESIGN.md AGENTS.md docs/` 检查文档排版。
 - 在工作区根目录运行 `node tools/new-dsh-plugin/cli.mts --check plugins/dsh-session-sounds` 校验骨架。
 
